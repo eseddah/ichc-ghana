@@ -8295,11 +8295,12 @@ function exbParseNotes(notes){
 }
 function exbFromDraft(data){
   const parsed = exbParseText(data.content), notes = exbParseNotes(data.notes);
+  const doubtful = new Set((data.verification && Array.isArray(data.verification.unresolved)) ? data.verification.unresolved : []);
   const qs = parsed.questions.map((p, i)=>{
     const n = notes[i+1] || {};
     let type = p.options ? 'mcq' : (EXAM_LABEL_TO_TYPE[String(n.label||'').toLowerCase()] || 'short');
     if(type === 'mcq' && !p.options) type = 'short';
-    const q = { id:uid(), type, text:chemify(p.text), marks:p.marks || EXAM_TYPE_MARKS[type], timeSec:EXB.sec[type], answer:'', scheme:'', correct:0, ai:true };
+    const q = { id:uid(), type, text:chemify(p.text), marks:p.marks || EXAM_TYPE_MARKS[type], timeSec:EXB.sec[type], answer:'', scheme:'', correct:0, ai:true, doubt:doubtful.has(i+1) };
     if(type === 'mcq'){
       q.options = p.options.map(o=>chemify(o));
       const L = (String(n.answer||'').match(/^\s*\(?([ABCD])\b/i)||[])[1];
@@ -8362,6 +8363,7 @@ function exbCardHtml(q, i, n){
     <textarea data-qf="text" rows="3" placeholder="Type the question here">${escapeHtml(q.text)}</textarea>
     ${opts}
     ${q.check ? '<div class="exb-warn" style="margin:8px 0 0;">The AI did not make the correct option clear. Please tick the right one.</div>' : ''}
+    ${q.doubt ? '<div class="exb-warn" style="margin:8px 0 0;">The AI\u2019s own double-check could not confirm this answer. Work it out yourself before posting, or delete the question.</div>' : ''}
   </div>`;
 }
 function exbListHtml(){
@@ -8394,12 +8396,14 @@ function exbWork(msg){ if(XG){ XG.msg = msg; XG.t0 = Date.now(); } exbStatus(msg
 function exbWorkStop(){ if(XG){ clearInterval(XG.iv); XG = null; } }
 // One call to the AI, retried twice when the service is merely busy (never when the quota is used up).
 async function exbDraftCall(spec, label){
-  const waits = [3000, 7000];
-  const withTimeout = (p, ms)=>Promise.race([p, new Promise((_,rej)=>setTimeout(()=>rej(new Error('unavailable')), ms))]);
+  // One retry only, and never after a client time-out: the server may still be writing, and a second request would just burn more of the daily AI quota.
+  const waits = [4000];
+  const withTimeout = (p, ms)=>Promise.race([p, new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')), ms))]);
   for(let k = 0; ; k++){
-    try{ return await withTimeout(examAi('draft', { spec }), 110000); }
+    try{ return await withTimeout(examAi('draft', { spec }), 145000); }
     catch(e){
       console.error('exam-ai draft failed:', e && e.message);
+      if(e && e.message === 'timeout') throw new Error('unavailable');
       if(!e || e.message !== 'unavailable' || k >= waits.length) throw e;
       exbWork(`${label} The AI is busy. Trying again in ${waits[k]/1000} seconds (attempt ${k+2} of ${waits.length+1})…`);
       await exbSleep(waits[k]);
@@ -8667,7 +8671,7 @@ function exbOnInput(ev){
     else if(f==='marks') q.marks = clampInt(t.value, 1, 100, 1);
     else if(f==='timeSec') q.timeSec = clampInt(t.value, 10, 3600, 60);
     else if(f==='opt') q.options[+t.dataset.qj] = t.value;
-    else if(f==='correct'){ q.correct = +t.dataset.qj; q.check = false; }
+    else if(f==='correct'){ q.correct = +t.dataset.qj; q.check = false; q.doubt = false; }
     else if(f==='answer') q.answer = t.value;
     else if(f==='scheme') q.scheme = t.value;
     const s = document.getElementById('exbSummary'); if(s) s.innerHTML = exbSummaryHtml();
@@ -8913,7 +8917,8 @@ async function exbGenerate(){
     for(let i=0;i<batches.length;i++) if(!ready[i] && i>=flushed) ready[i] = 'skip';
     flush();
     exbWorkStop();
-    if(added >= total) exbStatus(`✓ Added ${added} question${added===1?'':'s'}. Review them below, set the timers, then post.`);
+    const doubts = EXB.questions.filter(q=>q.ai && q.doubt).length;
+    if(added >= total) exbStatus(`✓ Added ${added} question${added===1?'':'s'}.${doubts ? ` ${doubts} could not be confirmed by the AI's double-check and ${doubts===1?'is':'are'} marked below: solve ${doubts===1?'it':'them'} yourself first.` : ''} Review them below, set the timers, then post.`);
     else exbStatus((added ? `Added ${added} of ${total} questions. ` : 'Nothing was generated. ') + exbErrText(firstErr || new Error('unavailable')) + (added ? ' Press Generate again for the rest.' : ''));
   }catch(e){
     console.error('Exam generation failed', e); exbWorkStop();
@@ -8938,7 +8943,7 @@ async function exbRefine(kind){
         const data = await exbDraftCall(spec, `Part ${c+1} of ${chunks.length}.`);
         const parsed = exbFromDraft(data).questions;
         if(parsed.length === chunk.length){
-          chunk.forEach((q,k)=>{ const p = parsed[k]; Object.assign(q, { type:p.type, text:p.text, options:p.options, correct:p.correct, check:p.check, marks:p.marks, answer:p.answer, scheme:p.scheme }); done++; });
+          chunk.forEach((q,k)=>{ const p = parsed[k]; Object.assign(q, { type:p.type, text:p.text, options:p.options, correct:p.correct, check:p.check, doubt:p.doubt, marks:p.marks, answer:p.answer, scheme:p.scheme }); done++; });
           exbPaint();
         }
       }catch(e){ console.error(e); if(!firstErr) firstErr = e; if(e && FATAL.includes(e.message)) fatal = true; }
@@ -14224,7 +14229,7 @@ function qEditor(q, i, n){
     <div class="ex-q-h"><span class="ex-q-n">Q${i+1}</span>
       <select data-ex-qf="type" style="width:auto;">${Object.keys(TYPE_LABEL).map(k=>`<option value="${k}"${q.type===k?' selected':''}>${TYPE_LABEL[k]}</option>`).join('')}</select>
       <span class="ex-note">Marks</span><input type="number" min="0" step="0.5" data-ex-qf="marks" value="${E(q.marks)}" style="width:72px;">
-      ${q.ai ? '<span class="badge alert-imp">AI draft</span>' : ''}
+      ${q.ai ? '<span class="badge alert-imp">AI draft</span>' : ''}${q.ai && q.doubt ? '<span class="badge alert-imp" title="The AI double-check could not confirm this answer">Check this answer</span>' : ''}
       <span style="margin-left:auto;" class="ex-row"><button type="button" class="btn ghost small" data-ex="q-up" data-q="${q.id}"${i===0?' disabled':''}>\u2191</button><button type="button" class="btn ghost small" data-ex="q-down" data-q="${q.id}"${i===n-1?' disabled':''}>\u2193</button><button type="button" class="btn ghost small" data-ex="q-del" data-q="${q.id}" style="color:#B3261E;">Remove</button></span></div>
     <div class="field"><label>Question (type it, or leave blank if the picture is the question)</label><textarea rows="3" data-ex-qf="text" data-qf="text" placeholder="Type the question here">${E(q.text)}</textarea></div>
     <div class="ex-imgs" data-imgs>${(q.imgs||[]).map((u,k)=>imgThumb(u, 'q:'+q.id+':'+k)).join('')}</div>
@@ -14362,15 +14367,16 @@ async function runAi(){
     const marks = Object.keys(mix).reduce((m,k)=>m + mix[k]*EXAM_TYPE_MARKS[k], 0), cnt = Object.values(mix).reduce((x,y)=>x+y,0);
     const note = (batches.length>1 ? `Part ${idx+1} of ${batches.length}: cover a different sub-area from the other parts. ` : '') + (stems ? `Do not repeat these: ${stems}. ` : '');
     const spec = { title:b.title || (topics[0]||b.topic||'Chemistry exercise'), subject:b.topic||'', topics: topics.length ? topics : (b.topic ? [b.topic] : []), level:g('exAiLevel').value, difficulty:g('exAiDiff').value, mix, totalMarks:marks, timeLimitMin:Math.max(5, Math.round(cnt*1.5)), instructions:(base + userNote + ' ' + note).slice(0,1490), dataSheet:false, previous:'', refine:'' };
-    const waits = [3000, 7000];
+    const waits = [4000];
     for(let k=0;;k++){
       try{
-        const data = await Promise.race([examAi('draft', { spec }), new Promise((_,rej)=>setTimeout(()=>rej(new Error('unavailable')), 110000))]);
+        const data = await Promise.race([examAi('draft', { spec }), new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')), 145000))]);
         const parsed = exbFromDraft(data).questions;
         if(!parsed.length) throw new Error('unavailable');
         return parsed;
       }catch(e){
         if(e && FATAL.includes(e.message)){ fatal = true; throw e; }
+        if(e && e.message==='timeout') throw new Error('unavailable');
         if(!e || e.message!=='unavailable' || k>=waits.length) throw e;
         await new Promise(r=>setTimeout(r, waits[k]));
       }
@@ -14386,7 +14392,7 @@ async function runAi(){
           const qs = await one(batches[i], i);
           qs.forEach(p=>{
             const type = p.type==='mcq' ? 'mcq' : (p.type==='calc' ? 'calc' : 'written');
-            b.questions.push(newQ(type, { text:p.text, options: type==='mcq' ? p.options : undefined, correct: p.correct||0, marks:p.marks || DEFAULT_MARKS[type], answer:p.answer||'', scheme:p.scheme||'', ai:true, check:!!p.check }));
+            b.questions.push(newQ(type, { text:p.text, options: type==='mcq' ? p.options : undefined, correct: p.correct||0, marks:p.marks || DEFAULT_MARKS[type], answer:p.answer||'', scheme:p.scheme||'', ai:true, check:!!p.check, doubt:!!p.doubt }));
             added++;
           });
           b.aiChecked = false; paintQuestions();
@@ -14401,7 +14407,8 @@ async function runAi(){
   }
   const ack = g('exAiAckBox'); if(ack) ack.style.display = b.questions.some(q=>q.ai) ? 'flex' : 'none'; const ak = g('exAiAck'); if(ak) ak.checked = false;
   const errText = firstErr && typeof exbErrText==='function' ? exbErrText(firstErr) : (firstErr ? 'The AI did not answer.' : '');
-  msg.textContent = added >= n ? `\u2713 Added ${added} question${added===1?'':'s'}. Check each answer below.` : (added ? `Added ${added} of ${n}. ${errText}` : `Nothing was generated. ${errText}`);
+  const doubtN = b.questions.filter(q=>q.ai && q.doubt).length;
+  msg.textContent = added >= n ? `\u2713 Added ${added} question${added===1?'':'s'}. ${doubtN ? doubtN+' marked "Check this answer": solve '+(doubtN===1?'it':'them')+' yourself first. ' : ''}Check each answer below.` : (added ? `Added ${added} of ${n}. ${errText}` : `Nothing was generated. ${errText}`);
 }
 
 // ======================================================================
