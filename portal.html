@@ -1319,7 +1319,7 @@ OneSignalDeferred.push(async function(OneSignal){
       <h1 style="text-align:center; font-size:26px; margin:0 0 6px;">Verify a certificate</h1>
       <p style="text-align:center; color:var(--muted); font-size:14px; margin:0 0 26px; line-height:1.6;">Enter the certificate ID printed on the certificate, or found under its QR code, to confirm it was genuinely issued by the Chemistry Competition Prep — Ghana Chapter.</p>
       <div class="card" style="display:flex; gap:10px; margin-bottom:22px;">
-        <input id="verifyCodeInput" placeholder="e.g. ABCD1234" style="text-transform:uppercase;">
+        <input id="verifyCodeInput" placeholder="e.g. CHEM-482915" style="text-transform:uppercase;">
         <button class="btn amber" id="verifyCodeBtn" style="white-space:nowrap;">Verify</button>
       </div>
       <div id="verifyResult"></div>
@@ -1548,17 +1548,23 @@ async function loadCertificates(){
 async function fetchCertificateById(id){
   if(!sbReady || !id) return null;
   try{
-    const { data, error } = await sb.from('ichc_certificates').select('*').eq('id', id.trim().toUpperCase()).maybeSingle();
+    let key = id.trim().toUpperCase().replace(/\s+/g,''); const mm = /^CHEM-?(\d{4,})$/.exec(key); if(mm) key = 'CHEM-' + mm[1];
+    const { data, error } = await sb.from('ichc_certificates').select('*').eq('id', key).maybeSingle();
     if(error) throw error;
     return data || null;
   }catch(e){ console.error('Certificate lookup failed', e); return null; }
 }
 function genCertId(){
-  // 8 chars, unambiguous alphabet (no 0/O/1/I) so it's easy to read off a printed page or type by hand
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let out = '';
-  for(let i=0;i<8;i++) out += alphabet[Math.floor(Math.random()*alphabet.length)];
-  return out;
+  // Verification codes read CHEM-<6 digits>, e.g. CHEM-482915. The digits are random (not a running count) so nobody can
+  // walk through the public verify page guessing CHEM-000001, CHEM-000002… to read other people's names.
+  // Older certificates keep their original IDs and still verify.
+  genCertId._used = genCertId._used || new Set();
+  const taken = new Set((DB.certificates||[]).map(c=>String(c.id||'').toUpperCase()));
+  let id;
+  do{ id = 'CHEM-' + String(100000 + Math.floor(Math.random()*900000)); }
+  while(taken.has(id) || genCertId._used.has(id));
+  genCertId._used.add(id);
+  return id;
 }
 async function insertCertificate(cert){
   if(!sbReady) return { ok:false, error:'Storage isn\'t connected (Supabase not configured).' };
@@ -4362,20 +4368,20 @@ function wireChat(){
 function loadQr(){ return new Promise(res=>{ if(window.qrcode) return res(true); const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'; sc.onload = ()=>res(!!window.qrcode); sc.onerror = ()=>res(false); document.head.appendChild(sc); }); }
 function certCardCanvas(c, url, hasQr){
   const W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
-  const bg = g.createLinearGradient(0,0,W,H); bg.addColorStop(0,'#0A1826'); bg.addColorStop(1,'#14506A'); g.fillStyle = bg; g.fillRect(0,0,W,H);
+  const bg = g.createLinearGradient(0,0,W,H); bg.addColorStop(0,'#0E5A53'); bg.addColorStop(1,'#1D8279'); g.fillStyle = bg; g.fillRect(0,0,W,H);
   g.fillStyle = '#FFFFFF'; g.beginPath(); g.roundRect ? g.roundRect(60,60,W-120,H-120,36) : g.rect(60,60,W-120,H-120); g.fill();
-  g.strokeStyle = '#E39A3B'; g.lineWidth = 6; g.strokeRect(100,100,W-200,H-200);
+  g.fillStyle = '#D6EAE8'; g.fillRect(100,100,W-200,18); g.strokeStyle = '#102630'; g.lineWidth = 3; g.strokeRect(100,100,W-200,H-200);
   g.textAlign = 'center'; const serif = "Fraunces, Georgia, serif", sans = "system-ui, Arial, sans-serif";
   const wrap = (t, x, y, maxW, lh, font)=>{ g.font = font; const words = String(t).split(' '); let line = '', yy = y; words.forEach(w=>{ const test = line ? line + ' ' + w : w; if(g.measureText(test).width > maxW && line){ g.fillText(line, x, yy); line = w; yy += lh; } else line = test; }); g.fillText(line, x, yy); return yy; };
-  g.fillStyle = '#E39A3B'; g.font = `700 30px ${sans}`; g.fillText('CHEMISTRY COMPETITION PREP', W/2, 220);
-  g.fillStyle = '#0A1826'; g.font = `600 64px ${serif}`; g.fillText(CERT_COPY[c.type].label, W/2, 330);
+  g.fillStyle = '#1B7A72'; g.font = `700 30px ${sans}`; g.fillText('CHEMISTRY COMPETITION PREP', W/2, 220);
+  g.fillStyle = '#14232B'; g.font = `600 64px ${serif}`; g.fillText(CERT_COPY[c.type].label, W/2, 330);
   g.fillStyle = '#5B6670'; g.font = `400 32px ${sans}`; g.fillText('This certifies that', W/2, 410);
-  g.fillStyle = '#14506A'; let y = wrap(c.recipient_name, W/2, 520, 800, 84, `700 76px ${serif}`);
+  g.fillStyle = '#0F5C56'; let y = wrap(c.recipient_name, W/2, 520, 800, 84, `700 76px ${serif}`);
   g.fillStyle = '#39424D'; y = wrap(c.program_name + (c.cohort_year ? ' · ' + c.cohort_year : ''), W/2, y + 80, 800, 44, `400 34px ${sans}`);
   g.fillStyle = '#5B6670'; g.font = `400 30px ${sans}`; g.fillText('Issued ' + fmtDate(String(c.issue_date)), W/2, y + 70);
   const qs = 300, qx = (W-qs)/2, qy = 820;
-  if(hasQr){ try{ const qr = window.qrcode(0,'M'); qr.addData(url); qr.make(); const n = qr.getModuleCount(), m = qs/n; g.fillStyle = '#fff'; g.fillRect(qx-16,qy-16,qs+32,qs+32); g.fillStyle = '#0A1826'; for(let r=0;r<n;r++) for(let k=0;k<n;k++) if(qr.isDark(r,k)) g.fillRect(qx+k*m, qy+r*m, Math.ceil(m), Math.ceil(m)); }catch(e){} }
-  g.fillStyle = '#0A1826'; g.font = `600 30px ${sans}`; g.fillText(hasQr ? 'Scan to verify this certificate' : 'Verify this certificate online', W/2, qy + qs + 70);
+  if(hasQr){ try{ const qr = window.qrcode(0,'M'); qr.addData(url); qr.make(); const n = qr.getModuleCount(), m = qs/n; g.fillStyle = '#fff'; g.fillRect(qx-16,qy-16,qs+32,qs+32); g.fillStyle = '#14232B'; for(let r=0;r<n;r++) for(let k=0;k<n;k++) if(qr.isDark(r,k)) g.fillRect(qx+k*m, qy+r*m, Math.ceil(m), Math.ceil(m)); }catch(e){} }
+  g.fillStyle = '#14232B'; g.font = `600 30px ${sans}`; g.fillText(hasQr ? 'Scan to verify this certificate' : 'Verify this certificate online', W/2, qy + qs + 70);
   g.fillStyle = '#5B6670'; g.font = `500 28px monospace`; g.fillText('ID: ' + c.id, W/2, qy + qs + 120);
   return cv;
 }
@@ -6449,6 +6455,24 @@ function trackedCaps(text){
   // native tracking control
   return text.toUpperCase().split(' ').map(w=>w.split('').join('\u2009')).join('   ');
 }
+// The ten courses, read from the roadmap so the certificate always matches the programme.
+function certCourseList(){
+  try{ if(typeof RM_TOPICS!=='undefined' && Array.isArray(RM_TOPICS) && RM_TOPICS.length) return RM_TOPICS.map(t=>t[1]); }catch(e){}
+  return ['Quantitative Chemistry','Structure and Bonding','Thermodynamics','Equilibrium','Acids, Bases and Solubility','Kinetics and Research Paper Prep','Electrochemistry','Organic Reactivity and Research Prep','Stereochemistry and Aromaticity','Spectroscopy and Coordination Chemistry'];
+}
+// The programme's own mark: the single "Ch" hexagon, drawn with plain lines so it works inside the PDF.
+function drawCertLogo(doc, cx, top, w, color){
+  const s = w/104;                       // the hexagon is 104 units wide in the site logo
+  const P = (x,y)=>[cx + (x-180)*s, top + (y-34)*s];
+  doc.setDrawColor(...color); doc.setTextColor(...color);
+  doc.setLineWidth(6*s);
+  const h = [[180,34],[232,64],[232,124],[180,154],[128,124],[128,64]];
+  for(let i=0;i<6;i++){ const a=P(h[i][0],h[i][1]), b=P(h[(i+1)%6][0],h[(i+1)%6][1]); doc.line(a[0],a[1],b[0],b[1]); }
+  doc.setLineWidth(4*s);
+  const l1=P(138,120), l2=P(174,144); doc.line(l1[0],l1[1],l2[0],l2[1]);
+  doc.setFont('times','bold'); const fs = 36*s*1.25; doc.setFontSize(fs);
+  const t = P(180,102); doc.text('Ch', t[0], t[1] + fs*0.33, { align:'center' });
+}
 async function downloadCertificatePdf(id){
   const c = DB.certificates.find(x=>x.id===id) || await fetchCertificateById(id);
   if(!c){ alert('Could not find that certificate.'); return; }
@@ -6458,152 +6482,115 @@ async function downloadCertificatePdf(id){
   const doc = new jsPDF({ orientation:'landscape', unit:'pt', format:'a4' });
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
 
-  // exact site palette (see :root in the stylesheet)
-  const NAVY=[15,36,56], NAVY_DEEP=[10,24,38], CHALK=[246,244,238], PAPER=[255,255,255],
-        AMBER=[227,154,59], AMBER_DEEP=[201,127,34], TEAL=[31,138,112], TEAL_DEEP=[20,105,86],
-        INK=[27,36,48], LINE=[221,216,201], MUTED=[107,114,128];
-  const accent = c.type==='service' ? TEAL_DEEP : AMBER_DEEP;
-  const accentSoft = c.type==='service' ? TEAL : AMBER;
-  const cardX=34, cardY=34, cardW=W-68, cardH=H-68;
+  // palette taken from the reference design: white paper, deep teal, pale teal band, near-black ink
+  const TEAL=[27,122,114], TEAL_DEEP=[15,92,86], PALE=[214,234,232], INK=[20,35,43], MUTED=[96,108,116], FRAME=[16,38,48], PAPER=[255,255,255];
+  const isService = c.type==='service';
+  const copy = CERT_COPY[c.type] || CERT_COPY.participation;
 
-  // page background = chalk (matches the dashboard's body background), with a
-  // paper-white rounded card inset — the same visual language as every card
-  // in the app itself
-  doc.setFillColor(...CHALK); doc.rect(0,0,W,H,'F');
-  doc.setFillColor(...PAPER); doc.setDrawColor(...NAVY_DEEP); doc.setLineWidth(2);
-  doc.roundedRect(cardX,cardY,cardW,cardH,18,18,'FD');
-  doc.setDrawColor(...accentSoft); doc.setLineWidth(1);
-  doc.roundedRect(cardX+11,cardY+11,cardW-22,cardH-22,13,13,'D');
+  // paper, double frame, and the pale vertical band that separates the sidebar from the main column
+  doc.setFillColor(...PAPER); doc.rect(0,0,W,H,'F');
+  const sbRight = 190, bandW = 22, x0 = 244, x1 = W-52, colW = x1-x0;
+  doc.setFillColor(...PALE); doc.rect(sbRight, 23, bandW, H-46, 'F');
+  doc.setDrawColor(...FRAME); doc.setLineWidth(1.5); doc.rect(16,16,W-32,H-32,'S');
+  doc.setLineWidth(0.45); doc.rect(23,23,W-46,H-46,'S');
 
-  // four small corner brackets instead of a busy inner rule — a quieter,
-  // slicker way to frame the certificate than a dot/logo cluster up top
-  drawCornerBrackets(doc, cardX+24, cardY+24, cardW-48, cardH-48, 16, accent);
+  // ---- sidebar: logo, programme name, QR and certificate ID ----
+  const sbCx = 106;
+  drawCertLogo(doc, sbCx, 62, 66, TEAL_DEEP);
+  doc.setTextColor(...INK); doc.setFont('helvetica','bold'); doc.setFontSize(7);
+  doc.text('CHEMISTRY COMPETITION', sbCx, 150, { align:'center' });
+  doc.setFont('helvetica','normal'); doc.setFontSize(6.5); doc.setTextColor(...MUTED);
+  doc.text('PREP  ·  GHANA CHAPTER', sbCx, 160, { align:'center' });
 
-  // solid navy header band carrying the programme name — replaces the old
-  // three-dot mark with something that actually reads as a brand header
-  const bandY = cardY+40, bandH = 40;
-  doc.setFillColor(...NAVY_DEEP);
-  doc.rect(cardX+60, bandY, cardW-120, bandH, 'F');
-  doc.setTextColor(...CHALK); doc.setFont('helvetica','bold'); doc.setFontSize(13);
-  doc.text(trackedCaps(c.program_name || 'Chemistry Competition Prep'), W/2, bandY+bandH/2+4.5, { align:'center' });
-
-  let y = bandY + bandH + 29;
-
-  doc.setTextColor(...accent);
-  doc.setFont('times','bold'); doc.setFontSize(28);
-  doc.text(CERT_COPY[c.type].label, W/2, y, { align:'center' });
-  y += 29;
-
-  doc.setFont('helvetica','normal'); doc.setFontSize(11.5); doc.setTextColor(...MUTED);
-  doc.text('This certificate is proudly presented to', W/2, y, { align:'center' });
-  y += 27;
-
-  doc.setTextColor(...NAVY_DEEP); doc.setFont('times','bolditalic'); doc.setFontSize(28);
-  doc.text(c.recipient_name, W/2, y, { align:'center' });
-  doc.setDrawColor(...accent); doc.setLineWidth(1);
-  const nameWidth = Math.min(doc.getTextWidth(c.recipient_name)+40, W-200);
-  doc.line(W/2-nameWidth/2, y+10, W/2+nameWidth/2, y+10);
-  y += 37;
-
-  doc.setTextColor(...INK); doc.setFont('helvetica','normal'); doc.setFontSize(11.5);
-  const defaultLineHeightFactor = doc.getLineHeightFactor ? doc.getLineHeightFactor() : 1.15;
-  doc.setLineHeightFactor(1.35); // generous breathing room between wrapped lines
-  const bodyText = CERT_COPY[c.type].body(c.recipient_name, c.program_name, c.cohort_year);
-  const bodyLines = doc.splitTextToSize(bodyText, W-300);
-  doc.text(bodyLines, W/2, y, { align:'center' });
-  y += bodyLines.length * 11.5 * 1.35 + 11;
-  doc.setLineHeightFactor(defaultLineHeightFactor); // restore for every line drawn after this
-
-  if(c.details){
-    doc.setFont('helvetica','italic'); doc.setFontSize(10.5); doc.setTextColor(...MUTED);
-    const detailLines = doc.splitTextToSize(c.details, W-340);
-    doc.text(detailLines, W/2, y, { align:'center' });
-    y += detailLines.length*13 + 7;
-  }
-
-  // ---- footer block: signature, disclaimer, and the ID/QR row are laid out
-  // as ONE fixed-height unit measured from its own top (footerBlockTop), so
-  // every piece inside it sits at a constant offset from every other piece —
-  // they can never land on top of each other regardless of how long the body
-  // text above happens to run. The block is placed just below the body text,
-  // but capped at a ceiling that always keeps the QR caption — and the ID/date
-  // lines beside it — safely clear of the card's inner border and the corner
-  // brackets, however little room the body text leaves. ----
-  const innerBorderBottom = cardY + 11 + (cardH - 22);
-  const bracketBottom = cardY + 24 + (cardH - 48); // corner brackets sit inside the accent border
-  const safeBottom = Math.min(innerBorderBottom, bracketBottom);
-
-  const sigImgW = 74, sigImgH = 46;        // matches the source crop's aspect ratio
-  const sigTopPad = sigImgH - 8;           // image top -> signature line
-  const lineToName = 14, nameToTitle = 11; // signature line -> name -> title
-  const titleToDisclaimer = 9;
-  const disclaimerToQr = 12;
-  const qrSize = 48, qrBoxPad = 5, qrBoxH = qrSize + qrBoxPad*2;
-  const qrToCaption = 9;
-  const bottomSafety = 9; // caption / ID+date baseline must clear the corner brackets by this much
-
-  // offsets, all measured from footerBlockTop (= signature image top)
-  const offSigLine = sigTopPad;
-  const offName = offSigLine + lineToName;
-  const offTitle = offName + nameToTitle;
-  const offDisclaimer = offTitle + titleToDisclaimer;
-  const offQrBox = offDisclaimer + disclaimerToQr;
-  const offCaption = offQrBox + qrBoxH + qrToCaption;
-
-  const maxFooterBlockTop = safeBottom - bottomSafety - offCaption;
-  const minGapAfterBody = 14;
-  const footerBlockTop = Math.min(maxFooterBlockTop, y + minGapAfterBody);
-
-  const sigTop = footerBlockTop;
-  const sigLineY = sigTop + offSigLine;
-  const nameY = sigTop + offName;
-  const titleY = sigTop + offTitle;
-  const disclaimerY = sigTop + offDisclaimer;
-  const qrBoxY = sigTop + offQrBox;
-  const captionY = sigTop + offCaption;
-
-  try{ doc.addImage(CERT_SIGNATURE_PNG, 'PNG', W/2-sigImgW/2, sigTop, sigImgW, sigImgH); }
-  catch(e){ console.error('Signature image failed to draw', e); }
-  doc.setDrawColor(...NAVY_DEEP); doc.setLineWidth(0.8);
-  doc.line(W/2-105, sigLineY, W/2+105, sigLineY);
-  doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(...INK);
-  doc.text(c.issued_by || 'Ambassador', W/2, nameY, { align:'center' });
-  doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(...MUTED);
-  doc.text('Ambassador · International Chemistry Competition (GHANA)', W/2, titleY, { align:'center' });
-
-  doc.setFont('helvetica','italic'); doc.setFontSize(8.5); doc.setTextColor(...MUTED);
-  doc.text(CERT_DISCLAIMER, W/2, disclaimerY, { align:'center' });
-
-  // QR code, in its own small bordered box so it reads as an intentional
-  // "seal" rather than a loose image. Generated synchronously via a small
-  // off-DOM canvas (no Promises, no reliance on any single CDN's uptime).
-  const qrBoxX = W-cardX-40-qrBoxH;
   let qrDataUrl = null;
   const verifyUrl = certVerifyUrl(c.id);
-  try{ qrDataUrl = generateQrDataUrl(verifyUrl, 256); }
-  catch(e){ console.error('QR generation failed', e); }
-
-  // ID + issue date sit on their own two-line block, bottom-aligned with the
-  // QR caption below it so both sides of the footer row end at the same
-  // height near the card's bottom edge instead of floating at different levels
-  const rowGap = 15;
-  doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.setTextColor(...MUTED);
-  doc.text('Issued ' + fmtDate(String(c.issue_date)), cardX+40, captionY);
-  doc.setFont('courier','normal'); doc.setFontSize(9.5); doc.setTextColor(...NAVY_DEEP);
-  doc.text('Certificate ID  ' + c.id, cardX+40, captionY-rowGap);
-
+  try{ qrDataUrl = generateQrDataUrl(verifyUrl, 256); }catch(e){ console.error('QR generation failed', e); }
+  const qrBox = 94, qrSize = 82, qrBoxX = sbCx - qrBox/2, qrBoxY = 384;
   if(qrDataUrl){
-    doc.setDrawColor(...LINE); doc.setLineWidth(0.75); doc.setFillColor(...PAPER);
-    doc.roundedRect(qrBoxX, qrBoxY, qrBoxH, qrBoxH, 6, 6, 'FD');
-    doc.addImage(qrDataUrl, 'PNG', qrBoxX+qrBoxPad, qrBoxY+qrBoxPad, qrSize, qrSize);
-    doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.setTextColor(...MUTED);
-    doc.text('Scan to verify', qrBoxX+qrBoxH/2, captionY, { align:'center' });
+    doc.setDrawColor(...PALE); doc.setLineWidth(1); doc.setFillColor(...PAPER);
+    doc.roundedRect(qrBoxX, qrBoxY, qrBox, qrBox, 5, 5, 'FD');
+    doc.addImage(qrDataUrl, 'PNG', sbCx - qrSize/2, qrBoxY + (qrBox-qrSize)/2, qrSize, qrSize);
+    doc.setFont('helvetica','normal'); doc.setFontSize(7); doc.setTextColor(...MUTED);
+    doc.text('Scan to verify', sbCx, qrBoxY + qrBox + 12, { align:'center' });
   } else {
-    doc.setFont('helvetica','italic'); doc.setFontSize(8); doc.setTextColor(...MUTED);
-    doc.text(doc.splitTextToSize('QR unavailable — verify with the Certificate ID above', 150), qrBoxX+qrBoxH/2, qrBoxY+qrBoxH/2+3, { align:'center' });
+    doc.setFont('helvetica','italic'); doc.setFontSize(7); doc.setTextColor(...MUTED);
+    doc.text(doc.splitTextToSize('QR unavailable. Verify with the ID below.', 120), sbCx, qrBoxY + qrBox/2, { align:'center' });
+  }
+  doc.setFont('helvetica','normal'); doc.setFontSize(6.5); doc.setTextColor(...MUTED);
+  doc.text('Certificate ID', sbCx, 512, { align:'center' });
+  doc.setFont('courier','bold'); doc.setFontSize(11); doc.setTextColor(...INK);
+  doc.text(c.id, sbCx, 526, { align:'center' });
+  doc.setFont('helvetica','normal'); doc.setFontSize(6.5); doc.setTextColor(...MUTED);
+  doc.text('Anyone can check it online.', sbCx, 538, { align:'center' });
+
+  // ---- main column ----
+  // small two-bar mark + certificate type
+  doc.setFillColor(...TEAL); doc.rect(x0, 46, 18, 4.5, 'F');
+  doc.setFillColor(...INK); doc.rect(x0, 52, 18, 4.5, 'F');
+  doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(...MUTED);
+  doc.text(copy.label, x0 + 26, 56);
+
+  let titleSize = 26; const progName = c.program_name || 'Chemistry Competition Prep';
+  doc.setFont('helvetica','bold'); doc.setTextColor(...INK);
+  while(titleSize > 14){ doc.setFontSize(titleSize); if(doc.getTextWidth(progName) <= colW) break; titleSize -= 1; }
+  doc.text(progName, x0, 94);
+
+  doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(...MUTED);
+  doc.text('This certificate is proudly presented to', x0, 126);
+
+  let nameSize = 30; doc.setFont('times','bolditalic');
+  while(nameSize > 16){ doc.setFontSize(nameSize); if(doc.getTextWidth(c.recipient_name) <= colW) break; nameSize -= 1; }
+  doc.setTextColor(...INK); doc.text(c.recipient_name, x0, 158);
+  doc.setDrawColor(...INK); doc.setLineWidth(0.6); doc.line(x0, 168, x1, 168);
+
+  let y = 192;
+  doc.setTextColor(...INK); doc.setFont('helvetica','normal'); doc.setFontSize(10.5);
+  const prevLH = doc.getLineHeightFactor ? doc.getLineHeightFactor() : 1.15;
+  doc.setLineHeightFactor(1.42);
+  const bodyLines = doc.splitTextToSize(copy.body(c.recipient_name, c.program_name, c.cohort_year), colW);
+  doc.text(bodyLines, x0, y);
+  y += bodyLines.length * 10.5 * 1.42 + 4;
+  doc.setLineHeightFactor(prevLH);
+
+  if(c.details){
+    doc.setFont('helvetica','italic'); doc.setFontSize(9.5); doc.setTextColor(...MUTED);
+    const dl = doc.splitTextToSize(c.details, colW);
+    doc.text(dl, x0, y); y += dl.length * 12 + 4;
   }
 
-  doc.save(`${c.type==='service'?'Certificate-of-Service':'Certificate-of-Participation'}-${c.recipient_name.replace(/[^a-z0-9]+/gi,'-')}.pdf`);
+  // the ten courses: completed by students, taught by coordinators
+  y += 18;
+  doc.setFont('helvetica','bold'); doc.setFontSize(9.5); doc.setTextColor(...TEAL_DEEP);
+  doc.text(isService ? 'Courses taught' : 'Courses completed', x0, y);
+  y += 6; doc.setDrawColor(...PALE); doc.setLineWidth(1); doc.line(x0, y, x1, y);
+  y += 15;
+  const courses = certCourseList(), per = Math.ceil(courses.length/2), colGap = colW/2 + 6;
+  doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(...INK);
+  courses.forEach((name, i)=>{
+    const col = Math.floor(i/per), row = i % per;
+    doc.text(`${i+1}.  ${name}`, x0 + col*colGap, y + row*17);
+  });
+
+  // ---- footer: date (left) and the Ambassador's signature (right) ----
+  const sigLineY = H - 100;
+  doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(...INK);
+  doc.text(fmtDate(String(c.issue_date)), x0, sigLineY);
+  doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(...MUTED);
+  doc.text('Date of issue' + (c.cohort_year ? '  ·  Cohort ' + c.cohort_year : ''), x0, sigLineY + 12);
+
+  const sigW = 74, sigH = 46, sigBlockW = 236, sigCx = x1 - sigBlockW/2;
+  try{ doc.addImage(CERT_SIGNATURE_PNG, 'PNG', sigCx - sigW/2, sigLineY - sigH + 2, sigW, sigH); }
+  catch(e){ console.error('Signature image failed to draw', e); }
+  doc.setDrawColor(...INK); doc.setLineWidth(0.8); doc.line(x1 - sigBlockW, sigLineY, x1, sigLineY);
+  doc.setFont('helvetica','bold'); doc.setFontSize(10.5); doc.setTextColor(...INK);
+  doc.text(c.issued_by || 'Ambassador', sigCx, sigLineY + 15, { align:'center' });
+  doc.setFont('helvetica','normal'); doc.setFontSize(7.8); doc.setTextColor(...MUTED);
+  doc.text('Ambassador · International Chemistry Competition (GHANA)', sigCx, sigLineY + 26, { align:'center' });
+
+  doc.setFont('helvetica','italic'); doc.setFontSize(7.5); doc.setTextColor(...MUTED);
+  doc.text(CERT_DISCLAIMER, x0 + colW/2, H - 42, { align:'center' });
+
+  doc.save(`${isService?'Certificate-of-Service':'Certificate-of-Participation'}-${c.recipient_name.replace(/[^a-z0-9]+/gi,'-')}.pdf`);
 }
 // qrcodejs (cdnjs) renders synchronously into an off-screen container, using
 // a <canvas> under the hood — no network round-trip, no Promise, nothing that
@@ -6654,14 +6641,38 @@ async function renderVerifyResult(code){
     </div>`;
     return;
   }
+  const isService = c.type==='service';
+  const first = String(c.recipient_name||'').trim().split(/\s+/)[0] || 'This person';
+  const prog = escapeHtml(c.program_name || 'Chemistry Competition Prep');
+  const who = escapeHtml(c.recipient_name);
+  const roleWord = isService ? 'Coordinator' : 'Student';
+  const courses = (typeof certCourseList==='function') ? certCourseList() : [];
+  const chips = courses.map((n,i)=>`<span style="display:inline-block; margin:3px 4px 3px 0; padding:4px 10px; border-radius:999px; background:rgba(27,122,114,.10); color:#0F5C56; font-size:12.5px;">${i+1}. ${escapeHtml(n)}</span>`).join('');
+  const headline = isService
+    ? `<b>${who}</b> is a verified Coordinator of ${prog}, Ghana Chapter.`
+    : `<b>${who}</b> is a verified Student of ${prog}, Ghana Chapter.`;
+  const feat = isService
+    ? `${escapeHtml(first)} gave dedicated service as a Coordinator: supporting, mentoring and guiding students through all ten courses of the programme and helping them prepare for an international chemistry competition. Their selflessness, commitment and contribution to the growth of aspiring chemistry students are formally recognised.`
+    : `${escapeHtml(first)} took part in the programme and completed all ten of its courses, building knowledge, skills and understanding of chemistry in preparation for an international chemistry competition. Their dedication and active engagement throughout the programme are formally recognised.`;
+  const row = (k,v)=>`<div style="display:flex; gap:12px; padding:7px 0; border-top:1px solid rgba(0,0,0,.07); font-size:13.5px;"><span style="flex:0 0 132px; color:var(--muted);">${k}</span><span style="flex:1; min-width:0; overflow-wrap:anywhere;">${v}</span></div>`;
+  // Region / subject is only shown for coordinators; a student's school is never shown on this public page.
+  const extra = (isService && c.recipient_role_label) ? row('Subject / region', escapeHtml(c.recipient_role_label)) : '';
   el.innerHTML = `<div class="card" style="border-color:var(--teal-deep); background:rgba(31,138,112,.06);">
-    <b style="color:var(--teal-deep);">✓ Certificate verified</b>
-    <p style="font-size:13.5px; color:var(--ink); margin:10px 0 0; line-height:1.7;">
-      <b>${escapeHtml(c.recipient_name)}</b> was issued a <b>${escapeHtml(CERT_COPY[c.type].label)}</b><br>
-      Programme: ${escapeHtml(c.program_name)}${c.cohort_year?(' · '+escapeHtml(c.cohort_year)):''}<br>
-      Issue date: ${fmtDate(String(c.issue_date))}<br>
-      Certificate ID: <span class="mono">${escapeHtml(c.id)}</span>
-    </p>
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;"><b style="color:var(--teal-deep); font-size:16px;">✓ Certificate verified</b>
+      <span style="font-size:11.5px; padding:3px 10px; border-radius:999px; background:var(--teal-deep); color:#fff;">Valid</span>
+      ${c.recipient_id ? '<span style="font-size:11.5px; padding:3px 10px; border-radius:999px; background:rgba(27,122,114,.14); color:#0F5C56;">Registered programme member</span>' : ''}</div>
+    <p style="font-size:15px; color:var(--ink); margin:14px 0 6px; line-height:1.6;">${headline}</p>
+    <p style="font-size:13.5px; color:var(--ink); margin:0 0 14px; line-height:1.7;">${feat}</p>
+    <div style="font-size:12px; color:var(--muted); margin:0 0 4px; text-transform:uppercase; letter-spacing:.06em;">${isService ? 'Courses taught' : 'Courses completed'}</div>
+    <div style="margin:0 0 14px;">${chips}</div>
+    ${row('Recipient', who)}
+    ${row('Role', escapeHtml(roleWord))}
+    ${extra}
+    ${row('Certificate', escapeHtml(CERT_COPY[c.type].label))}
+    ${row('Programme', prog + (c.cohort_year ? ' · Cohort ' + escapeHtml(c.cohort_year) : ''))}
+    ${row('Issue date', fmtDate(String(c.issue_date)))}
+    ${row('Issued by', escapeHtml(c.issued_by || 'The Ambassador') + ', Ambassador, International Chemistry Competition (GHANA)')}
+    ${row('Certificate ID', `<span class="mono">${escapeHtml(c.id)}</span>`)}
     <p style="font-size:11.5px; color:var(--muted); margin:12px 0 0; font-style:italic;">${CERT_DISCLAIMER}</p>
   </div>`;
 }
