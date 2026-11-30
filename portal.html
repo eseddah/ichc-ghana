@@ -856,6 +856,14 @@
   .rm-sched{margin:0 0 20px;} .rm-sched-row{display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:6px 0; border-bottom:1px solid #EFEBFF;}
   .rm-sched-row .nm{flex:1 1 220px; font-size:14px; font-weight:600;} .rm-sched-row input[type=date]{width:auto;}
   .rm-help{display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; background:var(--mint); border:2px solid rgba(10,132,96,.25); border-radius:14px; padding:10px 14px; margin:0 0 16px; font-size:14px;}
+  .rm-guide{margin:34px 0 10px;} .rm-guide h3{margin:4px 0 14px; font-size:20px;}
+  .rm-guide-grid{display:grid; gap:14px; grid-template-columns:repeat(auto-fill,minmax(290px,1fr));}
+  .rm-guide-card{background:var(--paper); border:1px solid var(--line); border-top:4px solid var(--hue,#0F2438); border-radius:14px; padding:16px 18px; display:flex; flex-direction:column; gap:8px;}
+  .rm-guide-top{display:flex; align-items:center; gap:12px;} .rm-guide-top b{display:block; font-size:15.5px; color:var(--navy-deep);} .rm-guide-top small{color:var(--muted); font-size:12.5px;}
+  .rm-guide-n{width:30px; height:30px; flex:0 0 30px; border-radius:50%; background:var(--hue,#0F2438); color:#fff; font-weight:800; font-size:14px; display:flex; align-items:center; justify-content:center;}
+  .rm-guide-card p{margin:0; font-size:14px; line-height:1.6; color:#39424D;}
+  .rm-guide-card details summary{cursor:pointer; font-weight:700; font-size:13.5px; color:var(--navy-deep);} .rm-guide-card details ul{margin:8px 0 0 18px; padding:0; font-size:13.5px; line-height:1.6;}
+  .rm-guide-card .btn{align-self:flex-start; margin-top:auto;}
   .rm-about{display:grid; gap:14px;} .rm-about .card h3{margin:0 0 6px; font-size:16px;} .rm-about .card p{margin:0; line-height:1.65;} .rm-about .card ul{margin:6px 0 0 18px; padding:0; line-height:1.7;} .rm-about .rm-note{margin:0;}
   .rm-stats{display:flex; gap:12px; flex-wrap:wrap; margin:0 0 20px;} .rm-stats .stat{min-width:150px;}
   .rm-prog{display:flex; gap:14px; align-items:center; flex-wrap:wrap;} .rm-prog-name{flex:1 1 160px;} .rm-prog-bar{flex:2 1 240px;}
@@ -6461,7 +6469,7 @@ const CERT_LOGO_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAY
 // The courses, read from the roadmap so the certificate always matches the programme.
 function certCourseList(){
   try{ if(typeof RM_TOPICS!=='undefined' && Array.isArray(RM_TOPICS) && RM_TOPICS.length) return RM_TOPICS.map(t=>t[1]); }catch(e){}
-  return ['Quantitative Chemistry','Periodic Table and Descriptive Chemistry','Gases and Solutions','Equilibrium','Acids, Bases and Solubility','Practical Chemistry and Data Reasoning','Reactions in Organic Chemistry','Biochemistry','Research Paper Analysis'];
+  return ['Quantitative Chemistry','Periodic Table and Descriptive Chemistry','Gases and Solutions','Equilibrium','Acids, Bases and Solubility','Reactions in Organic Chemistry','Research Paper Analysis'];
 }
 // The programme's own mark: the single "Ch" hexagon, drawn with plain lines so it works inside the PDF.
 function drawCertLogo(doc, cx, top, w, color){
@@ -6655,8 +6663,8 @@ async function renderVerifyResult(code){
     ? `<b>${who}</b> is a verified Coordinator of ${prog}, Ghana Chapter.`
     : `<b>${who}</b> is a verified Student of ${prog}, Ghana Chapter.`;
   const feat = isService
-    ? `${escapeHtml(first)} gave dedicated service as a Coordinator: supporting, mentoring and guiding students through all ${typeof rmCountWord==='function' ? rmCountWord() : 'nine'} courses of the programme and helping them prepare for an international chemistry competition. Their selflessness, commitment and contribution to the growth of aspiring global chemistry icons are formally recognised.`
-    : `${escapeHtml(first)} took part in the programme and completed all ${typeof rmCountWord==='function' ? rmCountWord() : 'nine'} of its courses, building knowledge, skills and understanding of chemistry in preparation for an international chemistry competition. Their dedication and active engagement throughout the programme are formally recognised.`;
+    ? `${escapeHtml(first)} gave dedicated service as a Coordinator: supporting, mentoring and guiding students through all ${typeof rmCountWord==='function' ? rmCountWord() : 'seven'} courses of the programme and helping them prepare for an international chemistry competition. Their selflessness, commitment and contribution to the growth of aspiring global chemistry icons are formally recognised.`
+    : `${escapeHtml(first)} took part in the programme and completed all ${typeof rmCountWord==='function' ? rmCountWord() : 'seven'} of its courses, building knowledge, skills and understanding of chemistry in preparation for an international chemistry competition. Their dedication and active engagement throughout the programme are formally recognised.`;
   const row = (k,v)=>`<div style="display:flex; gap:12px; padding:7px 0; border-top:1px solid rgba(0,0,0,.07); font-size:13.5px;"><span style="flex:0 0 132px; color:var(--muted);">${k}</span><span style="flex:1; min-width:0; overflow-wrap:anywhere;">${v}</span></div>`;
   // Region / subject is only shown for coordinators; a student's school is never shown on this public page.
   const extra = (isService && c.recipient_role_label) ? row('Subject / region', escapeHtml(c.recipient_role_label)) : '';
@@ -11702,13 +11710,12 @@ document.addEventListener('click', (ev)=>{
 // ===========================================================================
 const RM_TOPICS = [
   ['quant','Quantitative Chemistry'],['periodic','Periodic Table and Descriptive Chemistry'],['gases','Gases and Solutions'],['equil','Equilibrium'],
-  ['acidbase','Acids, Bases and Solubility'],['practical','Practical Chemistry and Data Reasoning'],['organic','Reactions in Organic Chemistry'],
-  ['biochem','Biochemistry'],['research','Research Paper Analysis']
+  ['acidbase','Acids, Bases and Solubility'],['organic','Reactions in Organic Chemistry'],['research','Research Paper Analysis']
 ];
 // Courses from the earlier roadmap. Structure and Bonding became Periodic Table and Descriptive Chemistry (its questions and completions moved with it).
 // The rest are archived: nothing is deleted, they simply no longer appear in a section.
 const RM_LEGACY = { bonding:'periodic' };
-const RM_ARCHIVED = ['thermo','kinetics','electro','stereo','spectro'];
+const RM_ARCHIVED = ['thermo','kinetics','electro','stereo','spectro','practical','biochem'];
 const rmCountWord = ()=> ['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'][RM_TOPICS.length] || String(RM_TOPICS.length);
 const rmCountTitle = ()=> { const w = rmCountWord(); return w.charAt(0).toUpperCase() + w.slice(1); };
 const RM_HUES = ['#5B3DF5','#E5484D','#0A8460','#B45309','#0369A1','#C2185B','#6D28D9','#0F766E','#C2410C','#4338CA'];
@@ -11746,23 +11753,11 @@ const RM_COURSE_INFO = {
     student:['Decide first whether the species is strong or weak, then choose your method.','Check that your pH is on the right side of 7 for the kind of solution you have.','Write the dissolution equation before every Kₛₚ problem.'],
     coord:['Provide a balanced mix of strong, weak, buffer and Kₛₚ problems.','Check that Ka and pKa values quoted in questions are consistent with each other.','Encourage students to sketch titration curves and mark the equivalence point and buffer region.']
   },
-  practical:{
-    about:'Thinking like a chemist at the bench and in the data. You will follow and write protocols, separate what you observed from what you can conclude, design fair tests with proper controls, handle uncertainty and anomalies, and work out the identity of unknown substances from a set of tests.',
-    covers:['Reading and writing a protocol: apparatus, quantities, order of steps and safety','Measurement, significant figures, uncertainty and sources of error','Observations versus conclusions: what the evidence does and does not show','Variables and controls: designing a fair test, repeats and blanks','Tables and graphs: choosing axes, spotting trends and anomalies','Qualitative tests for common ions and gases, and identifying unknowns from the results','Titration technique, calculations and improving accuracy'],
-    student:['Write what you saw (colour, gas, precipitate, temperature change) before you write what you think it means.','For every experiment, name the variable you change, the variable you measure and what you keep the same.','Show how each test narrows the list of possible unknowns, in order, until one is left.'],
-    coord:['Use real or realistic data sets that contain a flaw or an anomaly for students to find.','Include unknown-identification puzzles that give the test results as a table.','Ask students for short written protocols and give feedback on whether another student could repeat them.']
-  },
   organic:{
     about:'How organic molecules react, and how reactions are linked into a route. You will learn to read and draw curved-arrow mechanisms, rank nucleophiles, electrophiles and leaving groups, predict the products of substitution, elimination, addition and carbonyl reactions, and choose reagents and conditions for simple multi-step syntheses.',
     covers:['Functional groups and IUPAC naming','Curved-arrow mechanisms and electron flow','Nucleophiles, electrophiles and leaving groups','SN1, SN2, E1 and E2, and what decides between them','Addition reactions of alkenes and alkynes','Carbonyl chemistry: addition, substitution, oxidation and reduction','Reagents, conditions and short synthesis routes'],
     student:['Draw every mechanism step by step, with each curved arrow starting from a lone pair or a bond.','Practise explaining why one pathway wins, not only what the product is.','Keep a page of the reactions you meet: reagent, conditions, product and reaction type.'],
     coord:['Check that mechanism questions show intermediates, charges and arrows correctly.','Share at least one worked mechanism for each reaction type.','Ask students to send you hand-drawn mechanisms and give feedback on them.']
-  },
-  biochem:{
-    about:'The chemistry of living systems. You will study the structure and behaviour of amino acids, proteins, carbohydrates, lipids and nucleic acids, how enzymes speed up reactions, and how cells store and move energy through ATP, always returning to the acid–base, equilibrium and organic ideas from the earlier courses.',
-    covers:['Amino acids: structure, charge and pH, the zwitterion and the isoelectric point','Peptide bonds and protein structure (primary to quaternary)','Carbohydrates: monosaccharides, glycosidic bonds, starch and cellulose','Lipids: fatty acids, triglycerides and membranes','Nucleic acids: nucleotides and base pairing in DNA and RNA','Enzymes: active site, specificity, rate and inhibition (basic Michaelis–Menten ideas)','Metabolism basics: ATP, coupled reactions and energy'],
-    student:['Draw each biomolecule family once from memory and label its functional groups.','Connect each idea to chemistry you already know, for example peptide bond formation as a condensation reaction.','Watch the pH: decide whether an amino acid is protonated or deprotonated at the pH you are given.'],
-    coord:['Tie questions to the underlying chemistry (acid–base, equilibrium, organic reactions) rather than memorised biology.','Give structures in the question so students are not tested on drawing from nothing.','Share one short article or paper on an enzyme or a metabolic pathway to prepare students for Research Paper Analysis.']
   },
   research:{
     about:'Reading science critically. You will learn how a research paper is built, find its question, methods and evidence, judge whether the experiments and controls support the conclusion, interpret figures, tables and uncertainty, and summarise a paper clearly. This is the skill the competition’s paper-analysis tasks reward.',
@@ -11772,7 +11767,7 @@ const RM_COURSE_INFO = {
   }
 };
 const rmTopicOf = (it)=> { const t = it && it.topic; if(!t) return ''; if(RM_TOPICS.some(x=>x[0]===t)) return t; return RM_LEGACY[t] || ''; };
-const RM_WORDS = { quant:/\bstoichiometr|\bmoles?\b|quantitative/i, periodic:/periodic|descriptive|\bbonding|\belements?\b/i, gases:/\bgas(?:es)?\b|henry|partial pressure|electrolyt|\bsolutions?\b/i, equil:/equilibri/i, acidbase:/\bacids?\b|\bbases?\b|\bph\b|solubil|buffer/i, practical:/practical|protocol|data reasoning|\bunknowns?\b/i, organic:/\borganic\b|mechanism|nucleophil/i, biochem:/biochem|protein|enzyme|amino acid|carbohydrate|lipid/i, research:/research paper|\bpaper analysis\b/i };
+const RM_WORDS = { quant:/\bstoichiometr|\bmoles?\b|quantitative/i, periodic:/periodic|descriptive|\bbonding|\belements?\b/i, gases:/\bgas(?:es)?\b|henry|partial pressure|electrolyt|\bsolutions?\b/i, equil:/equilibri/i, acidbase:/\bacids?\b|\bbases?\b|\bph\b|solubil|buffer/i, organic:/\borganic\b|mechanism|nucleophil/i, research:/research paper|\bpaper analysis\b/i };
 // "Section 4" means the 4th roadmap section; otherwise a topic word in the title or subject decides.
 function rmGuessTopic(it){
   const txt = [it && it.title, it && it.subject].join(' ');
@@ -11865,6 +11860,17 @@ function rmEarlyBtns(s){
   return '';
 }
 
+// Dates for the whole server list: visible sections come from the page, retired ones keep their dates (nudged only if they would break the order).
+function rmFullSchedule(visible){
+  const map = {}; visible.forEach(v=>{ map[v.id] = { id:v.id, start:v.start, end:v.end }; });
+  const all = (RM.ovAll && RM.ovAll.length) ? RM.ovAll : visible;
+  let prev = null;
+  return all.map(x=>{
+    let r = map[x.id];
+    if(!r){ r = { id:x.id, start:x.start, end:x.end }; if(prev && r.start <= prev.start){ r.start = rmAddDays(prev.start, 1); if(r.end < r.start) r.end = r.start; } }
+    prev = r; return r;
+  });
+}
 async function rmOpenNow(id){
   const ov = RM.ov; if(!ov) return;
   const secs = ov.sections.map(x=>({ id:x.id, start:x.start, end:x.end, title:x.title }));
@@ -11876,7 +11882,7 @@ async function rmOpenNow(id){
   const orig = {}; opening.forEach(x=>{ orig[x.id] = x.start; });
   secs[k].start = today;
   for(let j=k-1;j>=0;j--){ if(secs[j].start >= secs[j+1].start) secs[j].start = rmAddDays(secs[j+1].start, -1); }
-  try{ await rmApi('schedule_set', { sections: secs.map(({id,start,end})=>({id,start,end})) }); }
+  try{ await rmApi('schedule_set', { sections: rmFullSchedule(secs.map(({id,start,end})=>({id,start,end}))) }); }
   catch(e){ alert(rmErr(e)); return; }
   RM.early = RM.early || {};
   const stamp = Date.now();
@@ -11900,7 +11906,7 @@ async function rmRestoreDate(id){
   const secs = RM.ov.sections.map(x=>({ id:x.id, start:x.start, end:x.end }));
   const k = secs.findIndex(x=>x.id===id); if(k<0) return;
   secs[k].start = rec.orig; if(secs[k].end < rec.orig) secs[k].end = rec.orig;
-  try{ await rmApi('schedule_set', { sections: secs }); }
+  try{ await rmApi('schedule_set', { sections: rmFullSchedule(secs) }); }
   catch(e){ alert(rmErr(e) + ((e && e.message)==='bad_order' ? ' Restore the later early-opened courses first.' : '')); return; }
   delete RM.early[id];
   try{ await sSet('roadmap:earlyopen', RM.early, true); }catch(e){}
@@ -11927,6 +11933,12 @@ function rmCurrentId(){
 async function rmLoad(force){
   if(!force && RM.ov && Date.now()-RM.ovAt < 20000) return RM.ov;
   RM.ov = await rmApi('overview'); RM.ovAt = Date.now();
+  // The server may still list retired courses. Keep them for schedule saves, show only the seven current ones.
+  if(RM.ov && Array.isArray(RM.ov.sections)){
+    RM.ovAll = RM.ov.sections.map(x=>({ id:x.id, start:x.start, end:x.end }));
+    const order = RM_TOPICS.map(t=>t[0]);
+    RM.ov.sections = RM.ov.sections.filter(x=>order.indexOf(x.id)>=0).sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));
+  }
   if(ME && ME.role==='ambassador'){ try{ RM.early = (await sGet('roadmap:earlyopen', true)) || {}; }catch(e){ RM.early = RM.early || {}; } }
   try{ if(typeof ccCheck==='function') ccCheck(RM.ov); }catch(e){}
   return RM.ov;
@@ -12081,7 +12093,21 @@ function rmHomeHtml(){
         <div class="rm-actions"><button class="btn secondary small" type="button" data-rm-go="library">Resource library</button><button class="btn secondary small" type="button" data-rm-go="mock">Mock results</button>${ME.role==='ambassador'?`<button class="btn secondary small" type="button" data-rm-sched-toggle>${RM.schedOpen?'Hide schedule':'Schedule'}</button>`:''}</div></div>`
     : `<div class="rm-pagehead"><div><div class="rm-kicker">Your roadmap</div><h2>${rmCountTitle()} topics, one calendar</h2><p>A section opens on its date and stays open. Tap any course to read what it covers and what is required of you. Finish each one before the next arrives.</p></div>
         <div class="rm-actions"><button class="btn secondary small" type="button" data-rm-go="library">Resource library</button></div></div>`;
-  return `${head}${RM.note ? `<div class="rm-note">${escapeHtml(RM.note)}</div>` : ''}${staff ? '' : rmDailyCard()}${ME.role==='ambassador' && RM.schedOpen ? rmScheduleHtml() : ''}${rmMapHtml()}`;
+  return `${head}${RM.note ? `<div class="rm-note">${escapeHtml(RM.note)}</div>` : ''}${staff ? '' : rmDailyCard()}${ME.role==='ambassador' && RM.schedOpen ? rmScheduleHtml() : ''}${rmMapHtml()}${rmGuideHtml()}`;
+}
+function rmGuideHtml(){
+  const ov = RM.ov; if(!ov) return '';
+  const cards = ov.sections.map((s,i)=>{
+    const info = RM_COURSE_INFO[s.id]; if(!info) return '';
+    const locked = s.state==='locked' && !rmStaff();
+    return `<div class="rm-guide-card" style="--hue:${RM_HUES[i % RM_HUES.length]}">
+      <div class="rm-guide-top"><span class="rm-guide-n">${i+1}</span><div><b>${escapeHtml(s.title)}</b><small>${locked ? 'Opens '+rmDate(s.start) : rmDate(s.start)+' &ndash; '+rmDateY(s.end)}</small></div></div>
+      <p>${escapeHtml(info.about)}</p>
+      <details><summary>What you will cover</summary><ul>${info.covers.map(c=>`<li>${escapeHtml(c)}</li>`).join('')}</ul></details>
+      <button type="button" class="btn ghost small" data-rm-open="${s.id}">${locked ? 'Preview course' : 'Open course'}</button>
+    </div>`;
+  }).join('');
+  return `<div class="rm-guide"><div class="rm-kicker">The courses</div><h3>What each course is about</h3><div class="rm-guide-grid">${cards}</div></div>`;
 }
 function rmScheduleHtml(){
   const ov = RM.ov, cur = ov.sections.find(s=>s.state==='current');
@@ -12446,53 +12472,89 @@ function rmDraftChange(ev){
   else if(t.dataset.rdF==='correct'){ d.answerIndex = parseInt(t.value,10); }
   return true;
 }
+// What each course covers, in few words. The server only keeps 200 characters of focus, so these go first and stay short.
+const RM_SCOPE = {
+  quant:'Quantitative Chemistry: moles, stoichiometry, yield, titration.',
+  periodic:'Periodic Table and Descriptive Chemistry: trends, groups, bonding, shapes.',
+  gases:'Gases and Solutions: gas laws, Dalton, Henry, concentration, electrolytes.',
+  equil:'Equilibrium: K, Q, ICE tables, Le Chatelier.',
+  acidbase:'Acids, Bases and Solubility: pH, buffers, titration curves, Ksp.',
+  organic:'Reactions in Organic Chemistry: mechanisms, reagents, products.',
+  research:'Research Paper Analysis: reading figures, methods, conclusions.'
+};
+// A draft is only kept if it can be posted as it is.
+function rmDraftOk(d){
+  if(!d || !String(d.text||'').trim()) return false;
+  if(d.type==='mcq'){
+    const o = (d.options||[]).map(x=>String(x||'').trim());
+    return o.length>=3 && o.every(Boolean) && new Set(o.map(x=>x.toLowerCase())).size===o.length && Number.isInteger(d.answerIndex) && d.answerIndex>=0 && d.answerIndex<o.length;
+  }
+  return isFinite(parseFloat(String(d.answer).replace(/,/g,'')));
+}
 async function rmGenerate(){
   const g = (id)=>document.getElementById(id), M = RM.mq;
   if(M.busy) return;
   if(M.drafts && M.drafts.length && !confirm('You have drafts waiting for review. Generating again will replace them. Continue?')) return;
-  M.busy = true; M.msg = '';
+  M.busy = true; M.msg = ''; M.drafts = null;
   const btn = document.querySelector('[data-rm-gen]'); if(btn){ btn.disabled = true; btn.textContent = 'Writing and checking...'; }
   const say = (t)=>{ const o = g('rmGenMsg'); if(o) o.textContent = t; };
+  const showDrafts = ()=>{ const box = g('rmDraftBox'); if(box) box.innerHTML = rmDraftsHtml(); };
   const tier = g('rmGenTier').value;
   const total = parseInt(g('rmGenCount').value,10) || 10;
   const style = g('rmGenStyle') ? g('rmGenStyle').value : 'standard';
   const simple = g('rmGenSimple') ? !!g('rmGenSimple').checked : false;
   M.style = style; M.simple = simple;
-  // The server keeps only the first 200 characters of the focus text, so the instructions are short and go first.
-  const extra = [];
-  if(style==='word') extra.push('Real-life word problems in short, simple sentences.');
-  if(simple) extra.push('Explanations in very simple words.');
-  extra.push('Use proper chemistry symbols.');
+  const topic = RM.topic;
+  const extra = [RM_SCOPE[topic] || ''];
+  if(style==='word') extra.push('Real-life word problems, short sentences.');
+  if(simple) extra.push('Explain in very simple words.');
+  extra.push('One checkable answer. Proper chemistry symbols.');
   const focus = [...extra, g('rmGenFocus').value.trim()].filter(Boolean).join(' ').slice(0, 200);
-  // Batches run at the same time, so 10 or 20 questions take about as long as 5.
-  const BATCH = 5, sizes = []; if(total <= 8) sizes.push(total); else for(let left = total; left > 0; left -= BATCH) sizes.push(Math.min(BATCH, left));
-  let all = [], dropped = 0, skipped = false, failErr = null, seen = new Set(), meta = null, finished = 0;
+  // Small parts finish sooner, and each one appears as soon as it is ready, so the first questions show in seconds.
+  const PART = 3, PAR = 4, sizes = [];
+  for(let left = total; left > 0; left -= PART) sizes.push(Math.min(PART, left));
+  const FATAL = ['quota','offline','not_configured','rate_limited','forbidden','locked'];
+  let dropped = 0, skipped = false, failErr = null, meta = null, finished = 0, fatal = false, next = 0;
+  const seen = new Set(), all = [];
   const t0 = Date.now();
-  const tick = setInterval(()=>say(`Writing and checking ${total} question${total===1?'':'s'}... ${finished}/${sizes.length} parts done (${Math.round((Date.now()-t0)/1000)}s)`), 1000);
-  const runBatch = async (n)=>{
+  const tick = setInterval(()=>say(`Writing and checking ${total} question${total===1?'':'s'}... ${all.length} ready, ${finished}/${sizes.length} parts done (${Math.round((Date.now()-t0)/1000)}s)`), 1000);
+  const withTimeout = (p, ms)=>Promise.race([p, new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')), ms))]);
+  const runPart = async (n)=>{
     for(let k = 0; k < 2; k++){
-      try{ return await rmApi('generate', { topic:RM.topic, tier, count:n, focus, style, simple }); }
+      try{ return await withTimeout(rmApi('generate', { topic, tier, count:n, focus, style, simple }), 90000); }
       catch(e){
         failErr = e; console.error('roadmap generate failed:', e && e.message, e && e.detail);
-        if(!e || e.message !== 'unavailable' || k === 1) return null;
-        await new Promise(res=>setTimeout(res, 3000));
+        if(e && FATAL.indexOf(e.message)>=0){ fatal = true; return null; }
+        if(!e || e.message !== 'unavailable' || k === 1) return null;   // never retry after a time-out: the server may still be writing
+        await new Promise(res=>setTimeout(res, 2000));
       }
     }
     return null;
   };
-  const results = await Promise.all(sizes.map(n=>runBatch(n).then(r=>{ finished++; return r; })));
-  clearInterval(tick);
-  results.forEach(r=>{
-    if(!r) return;
-    failErr = failErr && results.every(x=>!x) ? failErr : (results.some(x=>!x) ? failErr : null);
-    meta = r; dropped += (r.dropped||0); if(r.verifySkipped) skipped = true;
-    (r.drafts||[]).forEach(d=>{ const key = String(d.text||'').toLowerCase().replace(/\s+/g,' ').trim(); if(!key || seen.has(key)){ dropped++; return; } seen.add(key); all.push({ ...d, uid:uid(), include:true }); });
-  });
-  if(!results.some(x=>!x)) failErr = null;
-  M.drafts = all.length ? all : null; M.genMeta = { tier:(meta && meta.tier) || tier, topic:RM.topic };
-  const fail = failErr ? rmErr(failErr) + (failErr.detail ? ` (${failErr.detail})` : '') : '';
+  const worker = async (w)=>{
+    if(w) await new Promise(res=>setTimeout(res, 500*w));
+    while(next < sizes.length && !fatal){
+      const n = sizes[next++];
+      const r = await runPart(n);
+      finished++;
+      if(!r) continue;
+      meta = r; dropped += (r.dropped||0); if(r.verifySkipped) skipped = true;
+      (r.drafts||[]).forEach(d=>{
+        const key = String(d.text||'').toLowerCase().replace(/\s+/g,' ').trim();
+        if(!rmDraftOk(d) || seen.has(key)){ dropped++; return; }
+        seen.add(key); all.push({ ...d, uid:uid(), include:true });
+      });
+      M.drafts = all.length ? all.slice() : null; M.genMeta = { tier:(meta && meta.tier) || tier, topic };
+      showDrafts();
+    }
+  };
+  try{ await Promise.all(Array.from({ length:Math.min(PAR, sizes.length) }, (_,w)=>worker(w))); }
+  finally{ clearInterval(tick); }
+  M.drafts = all.length ? all : null; M.genMeta = { tier:(meta && meta.tier) || tier, topic };
+  const incomplete = all.length < total;
+  const fail = (failErr && incomplete) ? rmErr(failErr) + (failErr.detail ? ` (${failErr.detail})` : '') : '';
   if(all.length){
-    M.msg = `${all.length} draft${all.length===1?'':'s'} ready for your review.${dropped?` ${dropped} dropped (failed the answer check or duplicated).`:''}${skipped?' The answer double-check could not run this time, so check every answer yourself.':''}${fail?` Some batches did not finish: ${fail}`:''}`;
+    M.msg = `${all.length} draft${all.length===1?'':'s'} ready for your review.${dropped?` ${dropped} dropped (failed the answer check, was incomplete or duplicated).`:''}${skipped?' The answer double-check could not run this time, so check every answer yourself.':''}${fail?` Some parts did not finish: ${fail} Press Generate again for the rest.`:''}`;
   } else {
     M.msg = fail || 'No draft passed the answer check this time. Try again.';
   }
@@ -12613,7 +12675,7 @@ async function rmClick(ev){
   if(d.rmSchedToggle!==undefined){ RM.schedOpen = !RM.schedOpen; rmPaint(); return; }
   if(d.rmSchedSave!==undefined){
     const sections = RM.ov.sections.map(s=>({ id:s.id, start:(document.querySelector(`[data-rm-start="${s.id}"]`)||{}).value, end:(document.querySelector(`[data-rm-end="${s.id}"]`)||{}).value }));
-    try{ await rmApi('schedule_set', { sections }); await rmLoad(true); rmPaint(); alert('Schedule saved.'); }catch(e){ alert(rmErr(e)); }
+    try{ await rmApi('schedule_set', { sections: rmFullSchedule(sections) }); await rmLoad(true); rmPaint(); alert('Schedule saved.'); }catch(e){ alert(rmErr(e)); }
     return;
   }
   if(d.rmSchedShift){
