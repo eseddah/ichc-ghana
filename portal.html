@@ -14899,7 +14899,13 @@ async function save(){
   RP.busy=true;msg(f?'Uploading... keep this page open.':'Saving...');
   try{
     let url=RP.doc&&RP.doc.url,name=RP.doc&&RP.doc.name;
-    if(f){const up=await uploadOne(f,'research-paper');url=up.u;name=up.n;}
+    if(f){
+      if(!sbReady)throw new Error('You are offline.');
+      const path='research-paper/'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)+'.pdf';
+      const { error } = await sb.storage.from(PROFILE_PHOTO_BUCKET).upload(path, f, { contentType:'application/pdf', upsert:false });
+      if(error)throw error;
+      url=sb.storage.from(PROFILE_PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;name=String(f.name||'Research paper.pdf').slice(0,80);
+    }
     const doc={url,name,statement:st,by:ME.name,at:Date.now()};
     const ok=await sSet(KEY,doc,true);
     if(!ok)throw new Error('Could not save. Check your connection and try again.');
