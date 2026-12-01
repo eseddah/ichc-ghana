@@ -804,6 +804,7 @@
   .rm-n.prev .rm-bt{background:var(--lilac); color:var(--navy);}
   .rm-n.lock .rm-bt{background:#D9D5EC; color:#8A86B0; border-color:#8A86B0; box-shadow:0 7px 0 #8A86B0; cursor:not-allowed;}
   .rm-n.mock .rm-bt{background:var(--coral);}
+  .rm-n.cert .rm-bt{background:var(--teal-deep); color:#fff;}
   .rm-bubble{position:absolute; left:50%; top:-40px; transform:translateX(-50%); background:#fff; color:var(--navy-deep); border:2px solid var(--navy-deep); border-radius:12px; padding:4px 12px; font-size:11.5px; font-weight:800; letter-spacing:.08em; white-space:nowrap; animation:rmBob 1.4s ease-in-out infinite;}
   .rm-bubble::after{content:''; position:absolute; left:50%; bottom:-7px; width:10px; height:10px; background:#fff; border-right:2px solid var(--navy-deep); border-bottom:2px solid var(--navy-deep); transform:translateX(-50%) rotate(45deg);}
   @keyframes rmBob{0%,100%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(-6px)}}
@@ -1863,7 +1864,7 @@ const TAB_POLL_PROPS = {
   calls:['callsheets','attendance'], classes:['callsheets','students','coordinators'], materials:['materials'], practice:['practice'], feed:['materials','callsheets','practice','exams'],
   overview:['students','coordinators','applications','callsheets'], welcome:['callsheets','students'],
   hub:['callsheets','materials','practice','students'], lounge:['loungePosts','polls'], applications:['applications'],
-  exams:['exams','examAttempts','examRetakes'], library:['library'], smslog:['smsLog'], personalsms:['students','smsLog'], whatsapp:['students','coordinators','applications'], personalemail:['students'], newsletter:['students','coordinators','applications'], load:['students','coordinators']
+  exams:['exams','examAttempts','examRetakes'], library:['library'], smslog:['smsLog'], personalsms:['students','smsLog'], portalmsg:['students','notifications'], whatsapp:['students','coordinators','applications'], personalemail:['students'], newsletter:['students','coordinators','applications'], load:['students','coordinators']
 };
 // Reads one shared record straight from the database. Returns null if the read failed
 // (without tripping the "couldn't load roster" banner that boot() uses).
@@ -3503,6 +3504,7 @@ function renderLegacy(tab){
   else if(tab==='smslog') html = smsLogView();
   else if(tab==='aichats' && ME.role==='ambassador') html = '<div id="aiChatsRoot"></div>';
   else if(WEB_TABS.includes(tab) && ME.role==='ambassador') html = '<div id="webRoot"></div>';
+  else if(tab==='portalmsg' && ME.role==='ambassador') html = '<div id="pmRoot"></div>';
   else if(ME.role==='ambassador') html = ambassadorView(tab);
   else if(ME.role==='coordinator') html = coordinatorView(tab);
   else if(ME.role==='student') html = studentView(tab);
@@ -3517,6 +3519,7 @@ function renderLegacy(tab){
   if(tab==='arena') arenaMount();
   if(tab==='exercise' && typeof exMount==='function') exMount();
   if(tab==='handout' && typeof hdMount==='function') hdMount();
+  if(tab==='portalmsg' && typeof pmMount==='function') pmMount();
   if(tab==='aichats') aiChatsMount();
   if(WEB_TABS.includes(tab) && ME.role==='ambassador') webMount(tab);
   if(tab==='series' && typeof seriesMount==='function') seriesMount();
@@ -7936,7 +7939,7 @@ function notificationsView(){
     ${sorted.length ? sorted.map(n=>`
       <div class="item">
         <div class="item-head"><span class="item-title">${escapeHtml(n.title)}</span><span class="item-meta">${fmtDate(n.date)}</span></div>
-        <div class="item-body">${linkify(n.body)} <span style="color:var(--muted);">— ${escapeHtml(n.author)} (${n.role})</span></div>${linkPreviewCard()}${n.link ? `<div class="item-actions"><button type="button" class="btn teal small" data-goto-tab="${escapeHtml(n.link)}">${ME.role==='student' ? 'See my result' : ME.role==='coordinator' ? 'Check results' : 'Open'}</button></div>` : ''}
+        <div class="item-body">${linkify(n.body)} <span style="color:var(--muted);">— ${escapeHtml(n.author)} (${n.role})</span></div>${linkPreviewCard()}${typeof dmReplyHtml==='function'?dmReplyHtml(n):''}${n.link ? `<div class="item-actions"><button type="button" class="btn teal small" data-goto-tab="${escapeHtml(n.link)}">${ME.role==='student' ? 'See my result' : ME.role==='coordinator' ? 'Check results' : 'Open'}</button></div>` : ''}
       </div>`).join('') : `<div class="empty">Nothing sent yet. Announcements and group messages will appear here the moment they go out.</div>`}
   </div>`;
 }
@@ -11464,7 +11467,7 @@ const NAV = {
     { k:'applicants', l:'Applicants', ic:'applications', subs:[['applications','Applications'],['collab','Collab sign-ups'],['applicantmsg','Updates'],['onboarding','Onboarding']] },
     { k:'people', l:'People', ic:'people', subs:[['people','People'],['coordsummary','Coordinators & students'],['load','Coordinator load'],['actstats','Activity stats'],['actreach','Reach out']] },
     { k:'classes', l:'Classes', ic:'calls', subs:[['classes','Schedule classes'],['lessons','Lesson videos']] },
-    { k:'broadcast', l:'Broadcast', ic:'announce', subs:[['announce','Announcements'],['alerts','Alerts'],['personalsms','Text people'],['personalemail','Email people'],['whatsapp','WhatsApp'],['newsletter','Newsletters']] },
+    { k:'broadcast', l:'Broadcast', ic:'announce', subs:[['announce','Announcements'],['alerts','Alerts'],['personalsms','Text people'],['personalemail','Email people'],['portalmsg','Message a student'],['whatsapp','WhatsApp'],['newsletter','Newsletters']] },
     { k:'website', l:'Website', ic:'website', subs:[['webmsgs','Messages'],['webstats','Visitors'],['websubs','Subscribers'],['webcontent','Events & testimonials'],['webexams','Visitor exams']] },
     { k:'arena', l:'Arena', ic:'arena', subs:[['arena','Arena']] },
     { k:'community', l:'Community', ic:'chat', subs:[['chat','Community chat'],['lounge','Coordinator lounge'],['aichats','Scientist chats']] },
@@ -11883,6 +11886,7 @@ function rmAboutHtml(s){
   return `<div class="rm-about">
     ${banner}
     <div class="card"><h3>About this course</h3><p>${escapeHtml(info.about)}</p></div>
+    ${s.id==='research' && (s.open || staff) ? '<div id="rpRoot"></div>' : ''}
     ${info.covers.length ? `<div class="card"><h3>What you will cover</h3><ul>${li(info.covers)}</ul></div>` : ''}
     ${staff ? `<div class="card"><h3>What is expected of ${amb ? 'coordinators' : 'you as a coordinator'}</h3><ul>${li(coordList)}</ul></div>` : ''}
     <div class="card"><h3>${staff ? 'What students must do' : 'What is required of you'}</h3><ul>${li(studentList)}</ul></div>
@@ -12030,6 +12034,7 @@ function rmHtmlSync(){
 const rmFlame = '<svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor"><path d="M12.5 2c.4 3-1.2 4.6-2.6 6.2C8.6 9.700 7 11.400 7 14a5 5 0 0 0 10 0c0-1.800-.7-3-1.600-4.200-.4 1-1 1.600-1.800 1.800.5-3.400-.4-6.500-1.100-9.600z"/></svg>';
 const rmLockIc = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 const rmCheckIc = '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
+const rmCertIc = '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M7 8.500h10M7 12h5"/><circle cx="16.500" cy="13" r="2.200"/><path d="M15.200 15l-.9 5 2.200-1.300 2.200 1.300-.9-5"/></svg>';
 const rmCupIc = '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5v1a3 3 0 0 0 3 3M16 6h3v1a3 3 0 0 1-3 3M12 13v4M8.500 20h7"/></svg>';
 const rmBookIc = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h5a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H5zM19 4h-5a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h5z"/></svg>';
 
@@ -12082,7 +12087,7 @@ function rmBoardHtml(){
 // ----- the winding path -----
 function rmMapHtml(){
   const ov = RM.ov, staff = rmStaff();
-  const nodes = ov.sections.map((s,i)=>({ ...s, i })).concat([{ id:'__mock', mock:true, i:ov.sections.length }]);
+  const nodes = ov.sections.map((s,i)=>({ ...s, i })).concat([{ id:'__cert', cert:true, i:ov.sections.length }]);
   const W = 360, GAP = 138, TOP = 62, n = nodes.length, H = TOP*2 + (n-1)*GAP;
   const pts = nodes.map((_,i)=>({ x: i%2 ? 282 : 78, y: TOP + i*GAP }));
   let d = `M ${pts[0].x} ${pts[0].y}`;
@@ -12093,9 +12098,9 @@ function rmMapHtml(){
   const html = nodes.map((s,i)=>{
     const p = pts[i], right = p.x < W/2, hue = RM_HUES[i % RM_HUES.length];
     let cls, icon, label, sub, extra = '', nb = '';
-    if(s.mock){
-      cls = 'mock'; icon = rmCupIc; nb = ''; label = 'Final mock competition';
-      sub = 'Timed, auto-marked, ranked'; extra = '';
+    if(s.cert){
+      cls = 'cert'; icon = rmCertIc; nb = ''; label = 'Certificate';
+      sub = staff ? 'Issued when a student finishes the courses' : 'Earned when you finish the courses'; extra = '';
     } else {
       const locked = s.state==='locked' && !staff;
       const isCur = s.id===cur && s.state!=='locked';
@@ -12110,7 +12115,7 @@ function rmMapHtml(){
         extra = `<span class="rm-meta">${s.complete ? 'Completed' : s.pct+'% done'}${s.accuracy!=null?' &middot; '+s.accuracy+'% correct':''}</span>`;
       }
     }
-    const ring = (!staff && !s.mock && s.state!=='locked') ? `<svg class="rm-nring" viewBox="0 0 80 80"><circle cx="40" cy="40" r="37" class="bg"/><circle cx="40" cy="40" r="37" class="fg" pathLength="100" data-p="${s.pct}" style="--p:${s.pct}"/></svg>` : '';
+    const ring = (!staff && !s.cert && s.state!=='locked') ? `<svg class="rm-nring" viewBox="0 0 80 80"><circle cx="40" cy="40" r="37" class="bg"/><circle cx="40" cy="40" r="37" class="fg" pathLength="100" data-p="${s.pct}" style="--p:${s.pct}"/></svg>` : '';
     const bubble = (cls==='now') ? `<span class="rm-bubble">${staff ? 'LIVE' : (s.pct>0 ? 'CONTINUE' : 'START')}</span>` : '';
     return `<div class="rm-n ${cls}" style="left:${p.x-40}px; top:${p.y-40}px; --hue:${hue}; --i:${i};">
       ${bubble}
@@ -12131,7 +12136,7 @@ function rmHomeHtml(){
         <div class="rm-actions"><button class="btn secondary small" type="button" data-rm-go="library">Resource library</button><button class="btn secondary small" type="button" data-rm-go="mock">Mock results</button>${ME.role==='ambassador'?`<button class="btn secondary small" type="button" data-rm-sched-toggle>${RM.schedOpen?'Hide schedule':'Schedule'}</button>`:''}</div></div>`
     : `<div class="rm-pagehead"><div><div class="rm-kicker">Your roadmap</div><h2>${rmCountTitle()} topics, one calendar</h2><p>A section opens on its date and stays open. Tap any course to read what it covers and what is required of you. Finish each one before the next arrives.</p></div>
         <div class="rm-actions"><button class="btn secondary small" type="button" data-rm-go="library">Resource library</button></div></div>`;
-  return `${head}${RM.note ? `<div class="rm-note">${escapeHtml(RM.note)}</div>` : ''}${staff ? '' : rmDailyCard()}${ME.role==='ambassador' && RM.schedOpen ? rmScheduleHtml() : ''}${rmMapHtml()}${rmGuideHtml()}`;
+  return `${head}${RM.note ? `<div class="rm-note">${escapeHtml(RM.note)}</div>` : ''}${staff ? '' : rmDailyCard()}${ME.role==='ambassador' && RM.schedOpen ? rmScheduleHtml() : ''}${rmMapHtml()}`;
 }
 function rmGuideHtml(){
   const ov = RM.ov; if(!ov) return '';
@@ -12654,6 +12659,7 @@ function rmPaint(){
     if(RM.tab==='questions'){ if(RM.mq.list===null) rmLoadList(false); else rmPaintList(); }
     if(RM.tab==='students') rmLoadProgress();
   }
+  if(typeof rpMount==='function') rpMount();
 }
 async function wireRoadmap(){
   let root = rmRoot(); if(!root) return;
@@ -12670,6 +12676,7 @@ async function wireRoadmap(){
   } else { rmAnimate(root); rmFit(); if(RM.view==='section'){ if(RM.tab==='questions'){ if(RM.mq.list===null) rmLoadList(false); else rmPaintList(); } if(RM.tab==='students') rmLoadProgress(); } }
   if(RM.view==='home' && !rmStaff() && !RM.board) rmLoadBoard();
   if(!window.__rmResize){ window.__rmResize = true; window.addEventListener('resize', rmFit); }
+  if(typeof rpMount==='function') rpMount();
 }
 async function rmClick(ev){
   const t = ev.target.closest('[data-rm-open],[data-rm-home],[data-rm-tab],[data-rm-sub],[data-rm-start-mode],[data-rm-daily],[data-rm-pick],[data-rm-check],[data-rm-next],[data-rm-report],[data-rm-quit],[data-rm-end],[data-rm-go],[data-rm-add],[data-rm-gen],[data-rm-mqmode],[data-rm-draft-post],[data-rm-draft-discard],[data-rm-draft-del],[data-rm-filter],[data-rm-q],[data-rm-more],[data-rm-sched-toggle],[data-rm-sched-save],[data-rm-sched-shift],[data-rm-open-now],[data-rm-restore]');
@@ -12678,7 +12685,7 @@ async function rmClick(ev){
   if(d.rmOpenNow) return rmOpenNow(d.rmOpenNow);
   if(d.rmRestore) return rmRestoreDate(d.rmRestore);
   if(d.rmOpen!==undefined){
-    if(d.rmOpen==='__mock'){ RM.view = 'mock'; return rmFull(); }
+    if(d.rmOpen==='__cert'){ render('certificates'); window.scrollTo({top:0, behavior:'smooth'}); return; }
     const s = rmSec(d.rmOpen); if(!s) return;
     RM.note = ''; RM.view = 'section'; RM.topic = s.id; RM.tab = 'about'; RM.sess = null; RM.err = '';
     RM.mq = { list:null, filter:'all', total:0, flagged:0, msg:'', busy:false, mode:'manual', drafts:null, genMeta:null };
@@ -14818,6 +14825,224 @@ try{
   const c=NAV.coordinator;if(c&&!c.some(t=>t.k==='handout'))c.splice(1,0,{k:'handout',l:'Handout',ic:'handout',subs:[['handout','Coordinator handout']]});
   const st=NAV.ambassador&&NAV.ambassador.find(t=>t.k==='settings');if(st&&!st.subs.some(s=>s[0]==='handout'))st.subs.splice(2,0,['handout','Coordinator handout']);
 }catch(e){console.error('handout nav failed',e);}
+})();
+</script>
+
+<style>
+.rp-card{border-left:4px solid var(--teal-deep,#146956)}
+.rp-stmt{font-size:14.5px; line-height:1.6; margin:8px 0 12px; white-space:normal}
+.rp-meta{font-size:12.5px; color:var(--muted); margin-top:6px}
+.rp-file{display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:10px 12px; border:1.5px solid var(--line); border-radius:10px; background:var(--chalk)}
+.rp-file b{font-size:14px; color:var(--navy-deep); word-break:break-all}
+.rp-form{margin-top:16px; padding-top:14px; border-top:1px solid var(--line)}
+.rp-msg{font-size:13.5px; margin-top:8px}
+.pm-wrap{display:grid; grid-template-columns:minmax(220px,320px) 1fr; gap:18px; align-items:start}
+@media(max-width:760px){.pm-wrap{grid-template-columns:1fr}}
+.pm-list{max-height:380px; overflow:auto; display:flex; flex-direction:column; gap:6px; margin-top:10px}
+.pm-row{text-align:left; border:1.5px solid var(--line); background:#fff; border-radius:10px; padding:9px 12px; cursor:pointer; font:inherit; width:100%}
+.pm-row:hover{border-color:var(--amber)}
+.pm-row.on{border-color:var(--amber); background:rgba(227,154,59,.12)}
+.pm-row b{display:block; font-size:14px; color:var(--navy-deep)}
+.pm-row small{color:var(--muted); font-size:12px}
+.pm-to{padding:10px 12px; border-radius:10px; background:var(--chalk); margin-bottom:14px; font-size:14px}
+.pm-to b{color:var(--navy-deep)}
+.pm-status{font-size:13.5px; margin-top:10px}
+</style>
+<script>
+/* ======================================================================
+   RESEARCH PAPER (added December 2026)
+   The Ambassador attaches one PDF and a statement to the Research Paper Analysis course.
+   Shown at the top of that course's About tab. Data lives in ichc_kv:
+     roadmap:researchpaper   { url, name, statement, by, at }
+   ====================================================================== */
+(function(){
+'use strict';
+const KEY='roadmap:researchpaper';
+const E=s=>escapeHtml(String(s==null?'':s));
+const RP={doc:undefined,busy:false};
+const isAmb=()=>!!ME&&ME.role==='ambassador';
+const root=()=>document.getElementById('rpRoot');
+function msg(t,bad){const m=document.getElementById('rpMsg');if(m){m.textContent=t;m.style.color=bad?'#C0392B':'var(--teal-deep,#1F8A70)';}}
+function paper(d){
+  return `<div class="rp-file"><span aria-hidden="true">&#128196;</span><b>${E(d.name||'Research paper.pdf')}</b>
+    <a class="btn small amber" href="${E(d.url)}" target="_blank" rel="noopener">Open PDF</a></div>
+    ${d.statement?`<div class="rp-stmt">${E(d.statement).replace(/\n/g,'<br>')}</div>`:''}
+    ${isAmb()&&d.at?`<div class="rp-meta">Added by ${E(d.by||'the Ambassador')} on ${E(fmtDateTime(d.at))}</div>`:''}`;
+}
+function paint(){
+  const r=root();if(!r)return;const d=RP.doc;let h;
+  if(!isAmb()){
+    h=d?`<div class="card rp-card"><h3>Paper for this course</h3>${paper(d)}</div>`
+       :`<div class="card rp-card"><h3>Paper for this course</h3><p class="note" style="margin:6px 0 0">The Ambassador has not added a paper yet. Check back soon.</p></div>`;
+  }else{
+    h=`<div class="card rp-card"><h3>Paper for this course</h3>
+      <p class="note" style="margin:0 0 10px">Attach the PDF students will read, with a short statement about it. Students and coordinators see it here in the About tab.</p>
+      ${d?paper(d):'<p class="note" style="margin:0">No paper added yet.</p>'}
+      <div class="rp-form">
+        <div class="field"><label for="rpFile">${d?'Replace the PDF (optional)':'PDF file (up to 10 MB)'}</label><input id="rpFile" type="file" accept=".pdf,application/pdf"></div>
+        <div class="field"><label for="rpStmt">Statement about the paper</label><textarea id="rpStmt" rows="5" maxlength="2000" placeholder="What is this paper about, and what should students look at as they read it?">${E(d?d.statement:'')}</textarea></div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap"><button type="button" class="btn teal small" data-rp="save">${d?'Save changes':'Publish paper'}</button>${d?'<button type="button" class="btn ghost small" data-rp="remove">Remove paper</button>':''}</div>
+        <div id="rpMsg" class="rp-msg" role="status" aria-live="polite"></div>
+      </div></div>`;
+  }
+  r.innerHTML=h;r.onclick=onClick;
+}
+async function save(){
+  if(RP.busy)return;const r=root();if(!r)return;
+  const f=r.querySelector('#rpFile').files[0],st=r.querySelector('#rpStmt').value.trim();
+  if(!f&&!RP.doc)return msg('Choose a PDF first.',1);
+  if(!st)return msg('Add a short statement about the paper.',1);
+  if(f){
+    if(!(f.type==='application/pdf'||/\.pdf$/i.test(f.name||'')))return msg('Only PDF files are accepted.',1);
+    if(f.size>10*1024*1024)return msg('That PDF is over 10 MB. Compress it and try again.',1);
+  }
+  RP.busy=true;msg(f?'Uploading... keep this page open.':'Saving...');
+  try{
+    let url=RP.doc&&RP.doc.url,name=RP.doc&&RP.doc.name;
+    if(f){const up=await uploadOne(f,'research-paper');url=up.u;name=up.n;}
+    const doc={url,name,statement:st,by:ME.name,at:Date.now()};
+    const ok=await sSet(KEY,doc,true);
+    if(!ok)throw new Error('Could not save. Check your connection and try again.');
+    RP.doc=doc;RP.busy=false;paint();webToast('Research paper saved.');
+  }catch(e){console.error(e);RP.busy=false;msg((e&&e.message)||'Upload failed. Please try again.',1);}
+}
+async function remove(){
+  if(!confirm('Remove the paper and its statement for everyone?'))return;
+  const ok=await sDelete(KEY,true);
+  if(!ok)return msg('Could not remove it. Try again.',1);
+  RP.doc=null;paint();webToast('Paper removed.');
+}
+function onClick(ev){
+  const b=ev.target.closest('[data-rp]');if(!b||!isAmb())return;
+  if(b.dataset.rp==='save')save();else if(b.dataset.rp==='remove')remove();
+}
+window.rpMount=async function(){
+  if(!root())return;
+  if(typeof RM==='undefined'||RM.view!=='section'||RM.topic!=='research'||RM.tab!=='about')return;
+  if(RP.doc!==undefined)paint();
+  const fresh=(await sGet(KEY,true))||null;
+  const changed=RP.doc===undefined||JSON.stringify(fresh)!==JSON.stringify(RP.doc);
+  if(changed&&!RP.busy){RP.doc=fresh;if(root())paint();}
+};
+})();
+</script>
+<script>
+/* ======================================================================
+   MESSAGE A STUDENT, PORTAL ONLY (added December 2026)
+   The Ambassador picks one student and writes to them. It is saved as a notification addressed only to
+   that student (toIds), so it appears in their portal Inbox > Notifications. Nothing is sent by SMS or email.
+   ====================================================================== */
+(function(){
+'use strict';
+const E=s=>escapeHtml(String(s==null?'':s));
+const PM={q:'',sel:null,busy:false};
+const root=()=>document.getElementById('pmRoot');
+const students=()=>(DB.students||[]).filter(s=>!ghostedStudent(s)).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
+function listHtml(){
+  const q=PM.q.trim().toLowerCase();
+  const rows=students().filter(s=>!q||String(s.name||'').toLowerCase().includes(q)||String(coordName(s.coordinatorId)||'').toLowerCase().includes(q));
+  if(!rows.length)return '<div class="empty">No student matches that search.</div>';
+  return rows.map(s=>`<button type="button" class="pm-row${PM.sel===s.id?' on':''}" data-pm-pick="${E(s.id)}"><b>${E(s.name||'Unnamed student')}</b><small>${E(coordName(s.coordinatorId))}</small></button>`).join('');
+}
+function toHtml(){
+  const st=students().find(s=>s.id===PM.sel);
+  return st?`Writing to <b>${E(st.name||'Unnamed student')}</b>. Only this student will see it, in their portal.`:'Choose a student from the list to write to them.';
+}
+function recentHtml(){
+  const rows=(DB.notifications||[]).filter(n=>n.kind==='direct'&&n.author===ME.name).sort((a,b)=>b.ts-a.ts).slice(0,10);
+  if(!rows.length)return '<div class="empty">Messages you send to a student will be listed here.</div>';
+  return rows.map(n=>{const id=(n.toIds||[])[0],st=(DB.students||[]).find(s=>s.id===id);
+    return `<div class="item"><div class="item-head"><span class="item-title">${E(n.title)}</span><span class="item-meta">${E(fmtDateTime(n.ts))}</span></div><div class="item-body"><b>To ${E(n.toName||(st&&st.name)||'a student')}</b><br>${E(n.body).replace(/\n/g,'<br>')}</div></div>`;}).join('');
+}
+function repliesHtml(){
+  const rows=(DB.notifications||[]).filter(n=>n.kind==='direct-reply').sort((a,b)=>b.ts-a.ts).slice(0,15);
+  if(!rows.length)return '<div class="empty">When a student replies to one of your messages, it appears here.</div>';
+  return rows.map(n=>`<div class="item"><div class="item-head"><span class="item-title">${E(n.fromName||'A student')}</span><span class="item-meta">${E(fmtDateTime(n.ts))}</span></div><div class="item-body">${E(n.body).replace(/\n/g,'<br>')}<br><span style="color:var(--muted);font-size:12.5px">In reply to: ${E(n.reTitle||'your message')}</span></div><div class="item-actions"><button type="button" class="btn ghost small" data-pm-reply="${E(n.fromId)}" data-pm-re="${E(n.reTitle||'')}">Reply to ${E((n.fromName||'student').split(' ')[0])}</button></div></div>`).join('');
+}
+function paint(){
+  const r=root();if(!r)return;
+  r.innerHTML=`<div class="section-title"><div><h2>Message a student</h2><p>Send one message to one student. It appears only in their portal notifications. It is not sent by text or email.</p></div></div>
+  <div class="pm-wrap">
+    <div class="card"><div class="field" style="margin:0"><label for="pmSearch">Find a student</label><input id="pmSearch" type="search" autocomplete="off" placeholder="Name or coordinator" value="${E(PM.q)}"></div><div id="pmList" class="pm-list">${listHtml()}</div></div>
+    <div>
+      <div class="card">
+        <div id="pmTo" class="pm-to">${toHtml()}</div>
+        <div class="field"><label for="pmSubject">Subject (optional)</label><input id="pmSubject" type="text" maxlength="100" placeholder="A message from the Ambassador"></div>
+        <div class="field"><label for="pmBody">Message</label><textarea id="pmBody" rows="6" maxlength="1000" placeholder="Write your message"></textarea></div>
+        <button type="button" class="btn teal" id="pmSend">Send to student</button>
+        <div id="pmStatus" class="pm-status" role="status" aria-live="polite"></div>
+      </div>
+      <h3 style="font-size:15px; margin:22px 0 10px">Replies from students</h3>
+      <div id="pmReplies" class="list">${repliesHtml()}</div>
+      <h3 style="font-size:15px; margin:22px 0 10px">Recent messages</h3>
+      <div id="pmRecent" class="list">${recentHtml()}</div>
+    </div>
+  </div>`;
+  r.oninput=ev=>{if(ev.target.id==='pmSearch'){PM.q=ev.target.value;const l=document.getElementById('pmList');if(l)l.innerHTML=listHtml();}};
+  r.onclick=onClick;
+}
+function status(t,bad){const m=document.getElementById('pmStatus');if(m){m.textContent=t;m.style.color=bad?'#C0392B':'var(--teal-deep,#1F8A70)';}}
+async function send(){
+  if(PM.busy)return;
+  const st=students().find(s=>s.id===PM.sel);
+  const body=(document.getElementById('pmBody').value||'').trim(),subj=(document.getElementById('pmSubject').value||'').trim();
+  if(!st)return status('Choose a student first.',1);
+  if(!body)return status('Write a message first.',1);
+  PM.busy=true;const btn=document.getElementById('pmSend');if(btn)btn.disabled=true;status('Sending...');
+  try{
+    const ok=await appendShared('notifications',{id:uid(),kind:'direct',title:subj||'A message from the Ambassador',body,author:ME.name,role:ME.role,coordinatorId:null,date:today(),ts:Date.now(),seenBy:{[ME.id]:Date.now()},toIds:[st.id],toName:st.name||''});
+    if(!ok)throw new Error('Could not send. Check your connection and try again.');
+    PM.busy=false;document.getElementById('pmBody').value='';document.getElementById('pmSubject').value='';
+    if(btn)btn.disabled=false;status('Sent to '+(st.name||'the student')+'.');
+    const rc=document.getElementById('pmRecent');if(rc)rc.innerHTML=recentHtml();
+  }catch(e){console.error(e);PM.busy=false;if(btn)btn.disabled=false;status((e&&e.message)||'Could not send.',1);}
+}
+function onClick(ev){
+  const rp=ev.target.closest('[data-pm-reply]');
+  if(rp){PM.sel=rp.dataset.pmReply;const l=document.getElementById('pmList'),t=document.getElementById('pmTo'),sj=document.getElementById('pmSubject'),b=document.getElementById('pmBody');if(l)l.innerHTML=listHtml();if(t)t.innerHTML=toHtml();if(sj&&rp.dataset.pmRe)sj.value='Re: '+rp.dataset.pmRe.replace(/^Re: /,'');if(b){b.focus();b.scrollIntoView({behavior:'smooth',block:'center'});}return;}
+  const p=ev.target.closest('[data-pm-pick]');
+  if(p){PM.sel=p.dataset.pmPick;const l=document.getElementById('pmList'),t=document.getElementById('pmTo');if(l)l.innerHTML=listHtml();if(t)t.innerHTML=toHtml();return;}
+  if(ev.target.closest('#pmSend'))send();
+}
+window.pmMount=function(){if(ME&&ME.role==='ambassador')paint();};
+})();
+</script>
+
+<script>
+/* ======================================================================
+   STUDENT REPLIES TO AMBASSADOR MESSAGES (added December 2026)
+   A reply is a notification of kind 'direct-reply' with no recipients list entries, so only the Ambassador
+   sees it (the Ambassador sees every notification). The student sees their own replies under the message.
+   ====================================================================== */
+(function(){
+'use strict';
+const E=s=>escapeHtml(String(s==null?'':s));
+const open={};
+const mine=n=>(DB.notifications||[]).filter(r=>r.kind==='direct-reply'&&r.refId===n.id&&r.fromId===ME.id).sort((a,b)=>a.ts-b.ts);
+window.dmReplyHtml=function(n){
+  if(!ME||ME.role!=='student'||n.kind!=='direct')return '';
+  const th=mine(n).map(r=>`<div style="margin:8px 0 0;padding:8px 10px;border-radius:10px;background:var(--chalk);font-size:13.5px"><b>You</b> <span style="color:var(--muted);font-size:12px">${E(fmtDateTime(r.ts))}</span><br>${E(r.body).replace(/\n/g,'<br>')}</div>`).join('');
+  const form=open[n.id]?`<div style="margin-top:10px"><textarea data-dm-text="${E(n.id)}" rows="3" maxlength="1000" placeholder="Write your reply" style="width:100%"></textarea><div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" class="btn teal small" data-dm-send="${E(n.id)}">Send reply</button><button type="button" class="btn ghost small" data-dm-cancel="${E(n.id)}">Cancel</button></div><div data-dm-status="${E(n.id)}" style="font-size:13px;margin-top:6px" role="status"></div></div>`
+    :`<div class="item-actions"><button type="button" class="btn ghost small" data-dm-open="${E(n.id)}">Reply</button></div>`;
+  return th+form;
+};
+document.addEventListener('click',async ev=>{
+  const b=ev.target.closest&&ev.target.closest('[data-dm-open],[data-dm-cancel],[data-dm-send]');
+  if(!b||!ME||ME.role!=='student')return;
+  const d=b.dataset;
+  if(d.dmOpen){open[d.dmOpen]=true;render(currentTab);return;}
+  if(d.dmCancel){delete open[d.dmCancel];render(currentTab);return;}
+  const id=d.dmSend,n=(DB.notifications||[]).find(x=>x.id===id);if(!n)return;
+  const ta=document.querySelector('[data-dm-text="'+id+'"]'),st=document.querySelector('[data-dm-status="'+id+'"]');
+  const body=(ta&&ta.value||'').trim();
+  if(!body){if(st){st.textContent='Write a reply first.';st.style.color='#C0392B';}return;}
+  b.disabled=true;if(st){st.textContent='Sending...';st.style.color='var(--muted)';}
+  try{
+    const ok=await appendShared('notifications',{id:uid(),kind:'direct-reply',refId:n.id,reTitle:n.title,title:'Reply from '+(ME.name||'a student'),body,author:ME.name,role:ME.role,fromId:ME.id,fromName:ME.name,coordinatorId:null,date:today(),ts:Date.now(),seenBy:{[ME.id]:Date.now()},toIds:[]});
+    if(!ok)throw new Error('Could not send. Check your connection and try again.');
+    delete open[id];render(currentTab);webToast('Reply sent.');
+  }catch(e){console.error(e);b.disabled=false;if(st){st.textContent=(e&&e.message)||'Could not send.';st.style.color='#C0392B';}}
+});
 })();
 </script>
 
