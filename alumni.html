@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alumni Wall — Chemistry Competition Prep Ghana</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f9f8;--card:#fff;--ink:#12302d;--mut:#5d7673;--teal:#0f766e;--amber:#f59e0b;--line:#d9e7e4;--red:#b42318}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1a19;--card:#142624;--ink:#e6f2f0;--mut:#93b0ac;--line:#244240}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 'DM Sans',system-ui,sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 18px;background:var(--teal);color:#fff;position:sticky;top:0;z-index:5}
+header b{font-size:17px}header a,header button{color:#fff;font-size:13px;background:none;border:1px solid #ffffff88;border-radius:8px;padding:6px 10px;cursor:pointer;text-decoration:none}
+nav{display:flex;gap:6px;overflow-x:auto;padding:10px 14px;background:var(--card);border-bottom:1px solid var(--line)}
+nav button{border:0;background:none;color:var(--mut);padding:8px 14px;border-radius:999px;font:inherit;font-weight:500;cursor:pointer;white-space:nowrap}
+nav button.on{background:var(--teal);color:#fff}
+main{max-width:980px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+h2{margin:6px 0 12px;font-size:20px}h3{margin:0 0 4px;font-size:16px}
+.mut{color:var(--mut);font-size:13px}.tag{display:inline-block;background:#f59e0b26;color:#a16207;border-radius:999px;padding:1px 9px;font-size:12px;margin:2px 4px 2px 0}
+.tag.g{background:#0f766e22;color:var(--teal)}
+input,select,textarea{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);font:inherit;margin:4px 0 10px}
+label{font-size:13px;font-weight:500}
+.btn{background:var(--teal);color:#fff;border:0;border-radius:9px;padding:9px 16px;font:inherit;font-weight:500;cursor:pointer}
+.btn.am{background:var(--amber);color:#2b1d00}.btn.ghost{background:none;color:var(--teal);border:1px solid var(--teal)}.btn.red{background:var(--red)}
+.btn.sm{padding:4px 10px;font-size:13px}
+.av{width:42px;height:42px;border-radius:50%;background:var(--teal);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+.row{display:flex;gap:10px;align-items:center}.row.top{align-items:flex-start}.sp{flex:1}
+#chatBox{height:52vh;overflow-y:auto;padding:10px;background:var(--bg);border:1px solid var(--line);border-radius:12px;margin-bottom:8px}
+.msg{margin:0 0 10px}.msg b{font-size:13px}.msg span{color:var(--mut);font-size:11px;margin-left:6px}
+.center{max-width:430px;margin:9vh auto;text-align:center}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:10px;font-size:14px;display:none;z-index:9}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<header><b>🧪 Alumni Wall <span style="font-weight:400;opacity:.85">· IChC Ghana</span></b><div class="row"><a href="index.html">← Main site</a><button id="out" class="hide">Sign out</button></div></header>
+<nav id="nav" class="hide"></nav>
+<main id="app"><div class="center mut">Loading…</div></main>
+<div id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.3"></script>
+<script>
+const SB_URL="https://ggbfzfzbquywzuxkoufp.supabase.co", SB_KEY="sb_publishable_J701w4qoZgUhPuUz7fLD5A_2XuFb8Vn";
+const sb=supabase.createClient(SB_URL,SB_KEY);
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CHANNELS=['General','Scholarships','Research','Career'];
+const KINDS=['Scholarship','Internship','Research','Competition','Advice','My story'];
+let U=null, ME=null, ADMIN=false, TAB='wall', CH='General', rt=null;
+function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2600)}
+const fmt=d=>new Date(d).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const ini=n=>esc((n||'?').trim().charAt(0).toUpperCase());
+const safeUrl=u=>{u=String(u||'').trim();if(!u)return '';if(!/^https?:\/\//i.test(u))u='https://'+u;try{new URL(u);return u}catch(e){return ''}};
+
+async function init(){
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session){return loginView()}
+  U=session.user; $('#out').classList.remove('hide');
+  const em=(U.email||'').toLowerCase();
+  const a=await sb.from('alumni_admins').select('email').eq('email',em).maybeSingle();
+  ADMIN=!!a.data;
+  const m=await sb.from('alumni_members').select('*').eq('user_id',U.id).maybeSingle();
+  ME=m.data;
+  if(!ME && ADMIN){
+    const nm=(U.user_metadata&&U.user_metadata.full_name)||em;
+    const r=await sb.from('alumni_members').insert({user_id:U.id,email:em,name:nm,role:'Ambassador',status:'approved'}).select().single();
+    ME=r.data;
+  }
+  if(!ME) return profileView(true);
+  if(ME.status==='blocked') return msgView('Access removed','Your alumni access was removed. Please contact the Ambassador if you think this is a mistake.');
+  if(ME.status==='pending' && !ADMIN) return msgView('Request received ✅','Thank you, '+esc(ME.name)+'. The Ambassador will review your request and you will get access once approved. You can still update your profile below.', true);
+  shell();
+}
+function loginView(){
+  $('#nav').classList.add('hide');
+  $('#app').innerHTML=`<div class="center card"><h2>Alumni Wall</h2><p class="mut">A private space for people who have been through Chemistry Competition Prep: students who completed a course and coordinators. Sign in with Google to request access. The Ambassador approves every new member.</p><button class="btn am" id="gl">Continue with Google</button></div>`;
+  $('#gl').onclick=()=>sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.href.split('#')[0],queryParams:{prompt:'select_account'}}});
+}
+function msgView(t,p,withProfile){
+  $('#app').innerHTML=`<div class="center card"><h2>${t}</h2><p class="mut">${p}</p></div>`+(withProfile?'<div id="pf"></div>':'');
+  $('#nav').classList.add('hide'); if(withProfile) profileForm('#pf');
+}
+function shell(){
+  const tabs=[['wall','Wall'],['board','Board'],['chat','Chat'],['profile','My profile']];
+  if(ADMIN) tabs.push(['admin','Ambassador']);
+  const n=$('#nav'); n.classList.remove('hide');
+  n.innerHTML=tabs.map(t=>`<button data-t="${t[0]}" class="${t[0]===TAB?'on':''}">${t[1]}</button>`).join('');
+  n.onclick=e=>{const b=e.target.closest('button');if(b){TAB=b.dataset.t;shell()}};
+  if(rt){sb.removeChannel(rt);rt=null}
+  ({wall:wallView,board:boardView,chat:chatView,profile:()=>profileView(false),admin:adminView})[TAB]();
+}
+
+/* ---------- Wall ---------- */
+async function wallView(){
+  $('#app').innerHTML='<h2>Alumni Wall</h2><div class="row"><input id="q" placeholder="Search name, university, field…"><select id="mf" style="width:auto"><option value="">All</option><option value="1">Mentors only</option></select></div><div id="list" class="grid mut">Loading…</div>';
+  const [m,c]=await Promise.all([sb.from('alumni_members').select('*').eq('status','approved').order('created_at',{ascending:false}),sb.from('alumni_contacts').select('*')]);
+  const con={}; (c.data||[]).forEach(x=>con[x.user_id]=x);
+  const draw=()=>{
+    const q=$('#q').value.toLowerCase(), mo=$('#mf').value;
+    const rows=(m.data||[]).filter(x=>(!mo||x.mentor)&&[x.name,x.university,x.field,x.region,x.cohort].join(' ').toLowerCase().includes(q));
+    $('#list').innerHTML=rows.length?rows.map(x=>{const k=con[x.user_id];
+      const links=k?[k.whatsapp&&`<a href="https://wa.me/${esc(String(k.whatsapp).replace(/\D/g,''))}" target="_blank" rel="noopener">WhatsApp</a>`,k.linkedin&&safeUrl(k.linkedin)&&`<a href="${esc(safeUrl(k.linkedin))}" target="_blank" rel="noopener">LinkedIn</a>`,k.email_public&&`<a href="mailto:${esc(k.email_public)}">Email</a>`,k.phone&&esc(k.phone)].filter(Boolean).join(' · '):'';
+      return `<div class="card"><div class="row"><div class="av">${ini(x.name)}</div><div><h3>${esc(x.name)}</h3><div class="mut">${esc(x.role||'')}${x.cohort?' · Cohort '+esc(x.cohort):''}</div></div></div>
+      <div style="margin-top:8px">${x.mentor?'<span class="tag g">Open to mentoring</span>':''}${x.university?`<span class="tag">${esc(x.university)}</span>`:''}${x.field?`<span class="tag">${esc(x.field)}</span>`:''}${x.region?`<span class="tag">${esc(x.region)}</span>`:''}</div>
+      ${x.about?`<p class="mut" style="margin:8px 0 0">${esc(x.about).slice(0,220)}</p>`:''}${links?`<p style="margin:8px 0 0;font-size:13px">${links}</p>`:''}</div>`}).join(''):'<div class="mut">No alumni match yet.</div>';
+  };
+  $('#q').oninput=draw; $('#mf').onchange=draw; draw();
+}
+
+/* ---------- Board ---------- */
+let KIND='';
+async function boardView(){
+  $('#app').innerHTML=`<h2>Information Board</h2><details class="card"><summary><b>+ Share something</b></summary><div style="margin-top:10px">
+  <label>Type</label><select id="pk">${KINDS.map(k=>`<option>${k}</option>`).join('')}</select>
+  <label>Title</label><input id="pt" maxlength="120"><label>Details</label><textarea id="pb" rows="4" maxlength="1500"></textarea>
+  <label>Link (optional)</label><input id="pl"><label>Deadline (optional)</label><input id="pd" type="date">
+  <button class="btn" id="ps">Post</button> <span class="mut">${ADMIN?'Goes live straight away.':'The Ambassador approves posts before others see them.'}</span></div></details>
+  <div class="row" style="flex-wrap:wrap;margin-bottom:10px"><button class="btn sm ${KIND?'ghost':''}" data-k="">All</button>${KINDS.map(k=>`<button class="btn sm ${KIND===k?'':'ghost'}" data-k="${k}">${k}</button>`).join('')}</div><div id="posts" class="mut">Loading…</div>`;
+  document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{KIND=b.dataset.k;boardView()});
+  $('#ps').onclick=async()=>{
+    const t=$('#pt').value.trim(); if(!t) return toast('Add a title');
+    const r=await sb.from('alumni_posts').insert({author_id:U.id,author_name:ME.name,kind:$('#pk').value,title:t,body:$('#pb').value.trim(),link:safeUrl($('#pl').value)||null,deadline:$('#pd').value||null,approved:ADMIN});
+    if(r.error) return toast('Could not post'); toast(ADMIN?'Posted':'Sent for approval'); boardView();
+  };
+  let q=sb.from('alumni_posts').select('*').order('pinned',{ascending:false}).order('created_at',{ascending:false}).limit(60);
+  if(KIND) q=q.eq('kind',KIND);
+  const {data}=await q;
+  $('#posts').innerHTML=(data&&data.length)?data.map(p=>`<div class="card"><div class="row top"><div class="sp"><span class="tag g">${esc(p.kind)}</span>${p.pinned?'<span class="tag">📌 Pinned</span>':''}${p.approved?'':'<span class="tag">Awaiting approval</span>'}<h3>${esc(p.title)}</h3><div class="mut">${esc(p.author_name||'')} · ${fmt(p.created_at)}${p.deadline?' · Deadline '+esc(p.deadline):''}</div></div>
+  <div>${ADMIN&&!p.approved?`<button class="btn sm" data-ap="${p.id}">Approve</button> `:''}${ADMIN?`<button class="btn sm ghost" data-pin="${p.id}" data-v="${p.pinned?0:1}">${p.pinned?'Unpin':'Pin'}</button> `:''}${(ADMIN||p.author_id===U.id)?`<button class="btn sm red" data-del="${p.id}">Delete</button>`:''}</div></div>
+  ${p.body?`<p style="white-space:pre-wrap;margin:8px 0 0">${esc(p.body)}</p>`:''}${safeUrl(p.link)?`<p style="margin:6px 0 0"><a href="${esc(safeUrl(p.link))}" target="_blank" rel="noopener">Open link ↗</a></p>`:''}</div>`).join(''):'<div class="mut">Nothing here yet. Be the first to share an opportunity.</div>';
+  $('#posts').onclick=async e=>{const b=e.target.closest('button'); if(!b) return;
+    if(b.dataset.ap) await sb.from('alumni_posts').update({approved:true}).eq('id',b.dataset.ap);
+    else if(b.dataset.pin) await sb.from('alumni_posts').update({pinned:b.dataset.v==='1'}).eq('id',b.dataset.pin);
+    else if(b.dataset.del){ if(!confirm('Delete this post?')) return; await sb.from('alumni_posts').delete().eq('id',b.dataset.del); }
+    else return; boardView();
+  };
+}
+
+/* ---------- Chat ---------- */
+function msgHtml(m){return `<div class="msg" data-id="${m.id}"><b>${esc(m.author_name||'Member')}</b><span>${fmt(m.created_at)}</span>${(ADMIN||m.author_id===U.id)?` <a href="#" data-dm="${m.id}" class="mut">delete</a>`:''}<div style="white-space:pre-wrap">${esc(m.body)}</div></div>`}
+async function chatView(){
+  $('#app').innerHTML=`<h2>Chat Arena</h2><div class="row" style="flex-wrap:wrap;margin-bottom:10px">${CHANNELS.map(c=>`<button class="btn sm ${c===CH?'':'ghost'}" data-c="${c}"># ${c}</button>`).join('')}</div>
+  <div id="chatBox"><div class="mut">Loading…</div></div><div class="row"><input id="cm" maxlength="1000" placeholder="Message #${esc(CH)}" style="margin:0"><button class="btn" id="cs">Send</button></div>`;
+  document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{CH=b.dataset.c;shell()});
+  const box=$('#chatBox');
+  const {data}=await sb.from('alumni_messages').select('*').eq('channel',CH).order('created_at',{ascending:false}).limit(60);
+  box.innerHTML=(data||[]).reverse().map(msgHtml).join('')||'<div class="mut" id="empty">No messages yet. Say hello 👋</div>'; box.scrollTop=box.scrollHeight;
+  box.onclick=async e=>{const a=e.target.closest('[data-dm]'); if(!a) return; e.preventDefault(); await sb.from('alumni_messages').delete().eq('id',a.dataset.dm); a.closest('.msg').remove()};
+  const send=async()=>{const i=$('#cm'),t=i.value.trim(); if(!t) return; i.value='';
+    const r=await sb.from('alumni_messages').insert({channel:CH,author_id:U.id,author_name:ME.name,body:t}); if(r.error) toast('Message not sent')};
+  $('#cs').onclick=send; $('#cm').onkeydown=e=>{if(e.key==='Enter')send()};
+  rt=sb.channel('alm-'+CH).on('postgres_changes',{event:'INSERT',schema:'public',table:'alumni_messages',filter:'channel=eq.'+CH},p=>{
+    if(box.querySelector('[data-id="'+p.new.id+'"]')) return; const em=$('#empty'); if(em) em.remove();
+    box.insertAdjacentHTML('beforeend',msgHtml(p.new)); box.scrollTop=box.scrollHeight}).subscribe();
+}
+
+/* ---------- Profile ---------- */
+async function profileView(first){
+  $('#nav').classList.toggle('hide',!!first);
+  $('#app').innerHTML=(first?`<div class="card"><h2>Request access</h2><p class="mut">Tell us a little about yourself. The Ambassador will review your request. Only the first section is required.</p></div>`:'<h2>My profile</h2>')+'<div id="pf"></div>';
+  profileForm('#pf');
+}
+async function profileForm(sel){
+  const k=(await sb.from('alumni_contacts').select('*').eq('user_id',U.id).maybeSingle()).data||{};
+  const m=ME||{name:(U.user_metadata&&U.user_metadata.full_name)||'',role:'Student'};
+  const f=(id,l,v,ph)=>`<label>${l}</label><input id="${id}" value="${esc(v)}" placeholder="${ph||''}">`;
+  $(sel).innerHTML=`<div class="card"><h3>About you</h3>${f('fn','Full name *',m.name)}
+  <label>I am a</label><select id="fr">${['Student','Coordinator'].map(r=>`<option ${m.role===r?'selected':''}>${r}</option>`).join('')}${m.role==='Ambassador'?'<option selected>Ambassador</option>':''}</select>
+  ${f('fc','Cohort / year',m.cohort,'e.g. 2026')}${f('fg','Region',m.region,'e.g. Ashanti')}${f('fu','University / school',m.university)}${f('ff','Field of interest',m.field,'e.g. Organic chemistry')}
+  <label>About me</label><textarea id="fa" rows="4" maxlength="600">${esc(m.about)}</textarea>
+  <label><input type="checkbox" id="fm" style="width:auto;margin:0 6px 0 0" ${m.mentor?'checked':''}> I am open to mentoring current students</label></div>
+  <div class="card"><h3>Contact details <span class="mut">(optional)</span></h3>
+  ${f('kp','Phone',k.phone)}${f('kw','WhatsApp number',k.whatsapp,'e.g. 233201234567')}${f('kl','LinkedIn link',k.linkedin)}${f('ke','Public email',k.email_public)}
+  <label>Who can see these?</label><select id="kv"><option value="hidden" ${k.visibility!=='alumni'?'selected':''}>Nobody (hidden)</option><option value="alumni" ${k.visibility==='alumni'?'selected':''}>Approved alumni only</option></select>
+  <p class="mut">Contacts are never shown to the public.</p></div>
+  <button class="btn am" id="sv">${ME?'Save profile':'Send request'}</button> ${ME?'<button class="btn ghost red" id="dl" style="color:var(--red);border-color:var(--red)">Delete my profile</button>':''}`;
+  $('#sv').onclick=async()=>{
+    const name=$('#fn').value.trim(); if(!name) return toast('Please enter your name');
+    const row={user_id:U.id,email:(U.email||'').toLowerCase(),name,role:$('#fr').value,cohort:$('#fc').value.trim(),region:$('#fg').value.trim(),university:$('#fu').value.trim(),field:$('#ff').value.trim(),about:$('#fa').value.trim(),mentor:$('#fm').checked};
+    let r;
+    if(ME){delete row.user_id;delete row.email;delete row.role;if(ME.role==='Ambassador')r=await sb.from('alumni_members').update(row).eq('user_id',U.id);else{row.role=$('#fr').value;r=await sb.from('alumni_members').update(row).eq('user_id',U.id)}}
+    else r=await sb.from('alumni_members').insert({...row,status:'pending'});
+    if(r.error) return toast('Could not save');
+    await sb.from('alumni_contacts').upsert({user_id:U.id,phone:$('#kp').value.trim(),whatsapp:$('#kw').value.trim(),linkedin:$('#kl').value.trim(),email_public:$('#ke').value.trim(),visibility:$('#kv').value});
+    toast('Saved'); init();
+  };
+  const d=$('#dl'); if(d) d.onclick=async()=>{if(!confirm('Delete your alumni profile and contacts? This cannot be undone.'))return; await sb.from('alumni_members').delete().eq('user_id',U.id); toast('Profile deleted'); ME=null; init()};
+}
+
+/* ---------- Ambassador ---------- */
+async function adminView(){
+  $('#app').innerHTML='<h2>Ambassador panel</h2><div id="ad" class="mut">Loading…</div>';
+  const {data}=await sb.from('alumni_members').select('*').order('created_at',{ascending:false});
+  const g=s=>(data||[]).filter(x=>x.status===s);
+  const row=(x,btns)=>`<div class="card row"><div class="av">${ini(x.name)}</div><div class="sp"><b>${esc(x.name)}</b> <span class="mut">${esc(x.role||'')}${x.cohort?' · '+esc(x.cohort):''}</span><div class="mut">${esc(x.email)}${x.university?' · '+esc(x.university):''}</div>${x.about?`<div class="mut">${esc(x.about).slice(0,160)}</div>`:''}</div><div>${btns}</div></div>`;
+  $('#ad').innerHTML=`<h3>Waiting for approval (${g('pending').length})</h3>${g('pending').map(x=>row(x,`<button class="btn sm" data-s="approved" data-u="${x.user_id}">Approve</button> <button class="btn sm red" data-s="blocked" data-u="${x.user_id}">Decline</button>`)).join('')||'<div class="mut" style="margin-bottom:12px">No pending requests.</div>'}
+  <h3 style="margin-top:14px">Members (${g('approved').length})</h3>${g('approved').map(x=>row(x,x.user_id===U.id?'':`<button class="btn sm red" data-s="blocked" data-u="${x.user_id}">Remove</button>`)).join('')}
+  ${g('blocked').length?`<h3 style="margin-top:14px">Removed / declined (${g('blocked').length})</h3>`+g('blocked').map(x=>row(x,`<button class="btn sm ghost" data-s="approved" data-u="${x.user_id}">Restore</button>`)).join(''):''}`;
+  $('#ad').onclick=async e=>{const b=e.target.closest('[data-s]'); if(!b) return;
+    const r=await sb.from('alumni_members').update({status:b.dataset.s}).eq('user_id',b.dataset.u); if(r.error) return toast('Failed'); adminView()};
+}
+
+$('#out').onclick=async()=>{await sb.auth.signOut(); location.href=location.pathname};
+sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_IN'&&!U) init()});
+init();
+</script>
+</body>
+</html>
