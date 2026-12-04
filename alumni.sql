@@ -9,6 +9,7 @@ create table if not exists alumni_members (
   name text not null,
   cohort text,
   role text default 'Student',
+  profession text,
   region text,
   university text,
   field text,
@@ -17,6 +18,9 @@ create table if not exists alumni_members (
   status text not null default 'pending' check (status in ('pending','approved','blocked')),
   created_at timestamptz default now()
 );
+
+-- Already ran an earlier version? This adds the new column:
+alter table alumni_members add column if not exists profession text;
 
 -- Contacts live in their own table so the database itself hides them.
 create table if not exists alumni_contacts (
