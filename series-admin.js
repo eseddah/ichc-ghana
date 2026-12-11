@@ -210,6 +210,39 @@
     let code = ''; try { code = (await error.context.json()).error; } catch (e) {}
     throw new Error(FN_ERR[code] || code || error.message || 'Something went wrong.');
   }
+  // ---- pictures in the email: uploaded to the portal's public storage folder, then shown inside the email ----
+  const MAXPIC = 4, PIC_BUCKET = 'profile-photos', PIC_DIR = 'email-images';
+  function shrink(file, maxDim, quality) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onerror = () => reject(new Error('Could not read that picture.'));
+      r.onload = e => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Could not open that picture. Try a JPG or PNG.'));
+        img.onload = () => {
+          let w = img.width, h = img.height;
+          if (w > maxDim || h > maxDim) { if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; } else { w = Math.round(w * maxDim / h); h = maxDim; } }
+          const c = document.createElement('canvas'); c.width = w; c.height = h;
+          const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h);
+          c.toBlob(b => b ? resolve(b) : reject(new Error('Could not process that picture.')), 'image/jpeg', quality);
+        };
+        img.src = e.target.result;
+      };
+      r.readAsDataURL(file);
+    });
+  }
+  async function uploadPic(sb, file) {
+    const blob = await shrink(file, 1600, 0.82);
+    const path = PIC_DIR + '/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7) + '.jpg';
+    const { error } = await sb.storage.from(PIC_BUCKET).upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+    if (error) throw error;
+    return sb.storage.from(PIC_BUCKET).getPublicUrl(path).data.publicUrl;
+  }
+  if (!document.getElementById('sem-pic-css')) {
+    const st = document.createElement('style'); st.id = 'sem-pic-css';
+    st.textContent = '.sem-pic-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.sem-pic-th{position:relative;width:72px;height:72px;border-radius:10px;overflow:hidden;border:1.5px solid #DDD8C9;background:#f3f3f3}.sem-pic-th img{width:100%;height:100%;object-fit:cover;display:block}.sem-pic-th button{position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;border:0;background:rgba(10,24,38,.82);color:#fff;font-size:15px;line-height:20px;cursor:pointer;padding:0}.sem-pic-add{cursor:pointer}';
+    document.head.appendChild(st);
+  }
   const HELP = 'You can use {first_name}, {full_name}, {email} and {country} in the subject and message. Each person gets their own details filled in.';
   async function emailCard(root, sb) {
     const [t, lg] = await Promise.all([
@@ -308,7 +341,10 @@
           <div><p class="sem-sec"><b>2</b> Write your message</p>
             <label style="display:block;margin-bottom:12px;"><span>Subject</span><input data-m-sub maxlength="150" placeholder="e.g. Your Chemistry Series session details"></label>
             <label><span>Message</span><textarea data-m-body maxlength="5000" placeholder="Hi {first_name},"></textarea></label>
-            <p class="sem-hint" style="margin-top:8px;">Personalise with:</p>${TAGS}</div>
+            <p class="sem-hint" style="margin-top:8px;">Personalise with:</p>${TAGS}
+            <div class="sem-pics" style="margin-top:14px;"><span style="display:block;font-size:12.5px;font-weight:600;margin-bottom:6px;">Pictures <span style="font-weight:400;color:#6B7280;">(optional, up to ${MAXPIC})</span></span>
+              <div class="sem-pic-row"><span data-m-piclist style="display:contents;"></span><label class="btn ghost small sem-pic-add" data-m-picadd>&#128247; Add pictures<input type="file" accept="image/*" multiple hidden data-m-picfile></label></div>
+              <p class="sem-hint" data-m-picst style="margin-top:6px;">They are shown inside the email, under your message.</p></div></div>
           <div><p class="sem-sec"><b>3</b> Send</p>
             <div class="sem-actions"><button class="btn ghost small" type="button" data-m-test>Email me a preview</button><button class="btn amber small" type="button" data-m-send>Send to everyone selected</button></div>
             <p class="sem-note" data-m-note style="margin-top:10px;"></p></div></div>
@@ -318,11 +354,13 @@
     // Live previews: fill the placeholders with a sample person so the layout can be judged as you type.
     const fillTpl = (t, v) => esc(t).replace(/\{(first_name|full_name|email|country|details)\}/g, (m, k) => esc(v[k] || m));
     const sample = () => { const n = (names[0] || 'Ama Mensah'); return { first_name: n.split(' ')[0], full_name: n, email: 'name@example.com', country: 'Ghana', details: 'Session: January 2027' }; };
+    let pics = [];
     const paint = (id, subSel, bodySel, fallbackSub) => {
       const v = sample(), sub = $(root, subSel).value.trim() || fallbackSub, body = $(root, bodySel).value;
       $(root, `[data-${id}-to]`).textContent = v.full_name + ' <' + v.email + '>';
       $(root, `[data-${id}-psub]`).innerHTML = fillTpl(sub, v); $(root, `[data-${id}-psub2]`).innerHTML = fillTpl(sub, v);
       $(root, `[data-${id}-pbody]`).innerHTML = body.trim() ? fillTpl(body, v) : '<span style="color:#9AA1AC;">Your message appears here as you type.</span>';
+      if (id === 'm' && pics.length) $(root, '[data-m-pbody]').innerHTML += pics.map(u => '<img src="' + esc(u) + '" alt="" style="display:block;width:100%;height:auto;border-radius:8px;margin:0 0 12px;">').join('');
     };
     const repaint = () => { paint('t', '[data-t-sub]', '[data-t-body]', 'Your subject'); paint('m', '[data-m-sub]', '[data-m-body]', 'Your subject'); };
 
@@ -366,10 +404,33 @@
     repaint();
     recount();
 
+    const paintPics = () => {
+      $(root, '[data-m-piclist]').innerHTML = pics.map((u, i) => '<span class="sem-pic-th"><img src="' + esc(u) + '" alt=""><button type="button" data-m-picrm="' + i + '" aria-label="Remove picture ' + (i + 1) + '">&times;</button></span>').join('');
+      $(root, '[data-m-picadd]').style.display = pics.length >= MAXPIC ? 'none' : '';
+      repaint();
+    };
+    $(root, '[data-m-picfile]').addEventListener('change', async e => {
+      const inp = e.currentTarget, files = Array.from(inp.files || []).filter(f => /^image\//.test(f.type || '')); inp.value = '';
+      if (!files.length) return say('[data-m-picst]', 'Please choose picture files (JPG, PNG or WebP).', true);
+      const room = MAXPIC - pics.length; if (room <= 0) return say('[data-m-picst]', 'You can add up to ' + MAXPIC + ' pictures.', true);
+      let err = '';
+      for (let i = 0; i < Math.min(files.length, room); i++) {
+        say('[data-m-picst]', 'Uploading ' + (i + 1) + ' of ' + Math.min(files.length, room) + '…');
+        try { pics.push(await uploadPic(sb, files[i])); paintPics(); } catch (x) { err = (x && x.message) || 'Upload failed.'; break; }
+      }
+      if (!err && files.length > room) err = 'Only the first ' + room + ' were added. The limit is ' + MAXPIC + ' pictures.';
+      say('[data-m-picst]', err || (pics.length + ' picture' + (pics.length === 1 ? '' : 's') + ' will be shown inside the email.'), !!err);
+    });
+    $(root, '[data-m-piclist]').addEventListener('click', e => {
+      const b = e.target.closest('[data-m-picrm]'); if (!b) return;
+      pics.splice(+b.dataset.mPicrm, 1); paintPics();
+      say('[data-m-picst]', pics.length ? pics.length + ' picture' + (pics.length === 1 ? '' : 's') + ' will be shown inside the email.' : 'They are shown inside the email, under your message.');
+    });
+
     $(root, '[data-m-test]').addEventListener('click', async e => {
       const b = e.currentTarget, subject = $(root, '[data-m-sub]').value.trim(), message = $(root, '[data-m-body]').value.trim();
       busy(b, true, 'Email me a preview');
-      try { const r = await callMail(sb, { action: 'test_message', subject, message }); say('[data-m-note]', r.ok ? 'Preview sent to ' + r.sentTo + '.' : 'The preview could not be sent.', !r.ok); }
+      try { const r = await callMail(sb, { action: 'test_message', subject, message, images: pics.slice() }); say('[data-m-note]', r.ok ? 'Preview sent to ' + r.sentTo + '.' : 'The preview could not be sent.', !r.ok); }
       catch (x) { say('[data-m-note]', x.message, true); }
       busy(b, false, 'Email me a preview');
     });
@@ -382,7 +443,7 @@
       if (!confirm('Send this email to ' + n + (n === 1 ? ' person' : ' people') + (preview ? ':\n\n' + preview : '') + '\n\nThis cannot be undone.')) return;
       busy(b, true, 'Send to everyone selected'); say('[data-m-note]', 'Sending… keep this page open.');
       try {
-        const r = await callMail(sb, { action: 'send', subject, message, audience: aud() });
+        const r = await callMail(sb, { action: 'send', subject, message, audience: aud(), images: pics.slice() });
         say('[data-m-note]', 'Done: ' + r.sent + ' sent' + (r.failed ? ', ' + r.failed + ' could not be delivered.' : '.') + (names.length ? ' Sent to: ' + names.join(', ') + '.' : ''), !!r.failed);
         setTimeout(() => emailCard(root, sb), 2500);
       } catch (x) { say('[data-m-note]', x.message, true); }
