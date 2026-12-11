@@ -2282,6 +2282,7 @@ function alertsAdminView(scopeCoordinatorId){
       </div>
     </div>
     <div class="field"><label>Message</label><textarea id="alertMessage" rows="3" placeholder="What students need to know"></textarea></div>
+    ${emgHtml('alert')}
     <div class="grid2" style="grid-template-columns:1fr 1fr; gap:10px;">
       <div class="field" style="margin:0;"><label>Action button label (optional)</label><input id="alertActionLabel" placeholder="e.g. View schedule"></div>
       <div class="field" style="margin:0;"><label>Action link (optional)</label><input id="alertActionUrl" placeholder="https://…"></div>
@@ -2573,11 +2574,12 @@ function askChannels(title, opts){
       <label class="eb-check"><input type="checkbox" id="chEmail" ${saved.email?'checked':''}> Email</label>
       <label class="eb-check"><input type="checkbox" id="chSms" ${saved.sms?'checked':''}> Text message <span style="color:var(--muted); font-size:12px;">(uses SMS credit)</span></label>
       ${inactN ? `<label class="eb-check"><input type="checkbox" id="chInact"> Also email ${inactN} paused account${inactN===1?'':'s'} <span style="color:var(--muted); font-size:12px;">(portal switched off, email only)</span></label>` : ''}
+      ${(opts && opts.pictures) ? emgHtml('chan', true) : ''}
       <p class="note" style="margin:10px 0 14px;">&#128276; App notifications on phones and computers go to everyone automatically.</p>
       <div style="display:flex; gap:8px; justify-content:flex-end;"><button class="btn ghost small" id="chSkip" type="button">Neither</button><button class="btn teal small" id="chGo" type="button">Send</button></div></div>`;
     document.body.appendChild(o); o.querySelector('#chTitle').textContent = title;
     const done = ch=>{ try{ localStorage.setItem('ichc_channels', JSON.stringify({ email:ch.email, sms:ch.sms })); }catch(e){} o.remove(); resolve(ch); };
-    o.querySelector('#chGo').addEventListener('click', ()=>done({ email:o.querySelector('#chEmail').checked, sms:o.querySelector('#chSms').checked, inactive:!!(o.querySelector('#chInact') && o.querySelector('#chInact').checked && o.querySelector('#chEmail').checked) }));
+    o.querySelector('#chGo').addEventListener('click', ()=>done({ email:o.querySelector('#chEmail').checked, sms:o.querySelector('#chSms').checked, inactive:!!(o.querySelector('#chInact') && o.querySelector('#chInact').checked && o.querySelector('#chEmail').checked), images:(opts && opts.pictures) ? emgGet('chan') : [] }));
     o.querySelector('#chSkip').addEventListener('click', ()=>done({ email:false, sms:false }));
   });
 }
@@ -2588,7 +2590,7 @@ async function removeNotificationsFor(ann){
   if(keep.length === base.length) return;
   DB.notifications = keep; await saveKey('notifications');
 }
-async function notifyBroadcast({title, body, coordinatorId, author, role, refId, audience}){
+async function notifyBroadcast({title, body, coordinatorId, author, role, refId, audience, images}){
   // audience: 'coordinators' or 'students' narrows a programme-wide broadcast; anything else keeps the old behaviour
   let recipients = audienceFor(coordinatorId);
   const narrowed = !coordinatorId && (audience==='coordinators' || audience==='students');
@@ -2601,8 +2603,8 @@ async function notifyBroadcast({title, body, coordinatorId, author, role, refId,
 
   const inactList = (narrowed && audience==='coordinators') ? [] : inactiveEmailTargets(coordinatorId);
   const ch = await askChannels(title, { inactiveCount: inactList.length });
-  if(ch.email) dispatchEmails(recipients, { subject:title, body, author, kind:'announcement' });
-  if(ch.email && ch.inactive && inactList.length) dispatchEmails(inactList, { subject:title, body, author, kind:'announcement', allowInactive:true });
+  if(ch.email) dispatchEmails(recipients, { subject:title, body, author, kind:'announcement', images });
+  if(ch.email && ch.inactive && inactList.length) dispatchEmails(inactList, { subject:title, body, author, kind:'announcement', allowInactive:true, images });
   if(ch.sms && s.webhookUrl){
     recipients.filter(r=>r.phone && r.notifySms).forEach(r=>{
       const isStudent = r.coordinatorId !== undefined;
@@ -2617,7 +2619,7 @@ async function notifyBroadcast({title, body, coordinatorId, author, role, refId,
 // resolveAlertAudience(), not the simpler "this coordinator's whole roster" that
 // audienceFor() gives everything else. Normal-priority alerts stay in-app only —
 // only Critical and Important are urgent enough to justify a real text/email.
-async function dispatchAlertNotifications(alert){
+async function dispatchAlertNotifications(alert, images){
   const targets = resolveAlertAudience(alert);
   const s = DB.settings || {};
   const prefix = alert.priority==='critical' ? '🔴 CRITICAL ALERT' : alert.priority==='normal' ? 'ALERT' : '⚠️ IMPORTANT ALERT';
@@ -2626,8 +2628,8 @@ async function dispatchAlertNotifications(alert){
 
   const inactAlert = (ME && ME.role==='ambassador') ? resolveAlertAudience(alert, true).filter(pemHasEmail) : [];
   const ch = await askChannels(title, { inactiveCount: inactAlert.length });
-  if(ch.email) dispatchEmails(targets, { subject:title, body, author:alert.author, kind:'alert' });
-  if(ch.email && ch.inactive && inactAlert.length) dispatchEmails(inactAlert, { subject:title, body, author:alert.author, kind:'alert', allowInactive:true });
+  if(ch.email) dispatchEmails(targets, { subject:title, body, author:alert.author, kind:'alert', images });
+  if(ch.email && ch.inactive && inactAlert.length) dispatchEmails(inactAlert, { subject:title, body, author:alert.author, kind:'alert', allowInactive:true, images });
   if(ch.sms && s.webhookUrl){
     targets.filter(r=>r.phone && r.notifySms).forEach(r=>{
       queueSmsSend(s.webhookUrl, { to:r.phone, name:r.name, from:alert.author, subject:title, message:withPortalLink(body),
@@ -2672,6 +2674,7 @@ function reviewApplicantDecision({app, decision, reason, commit}){
         <div style="font-weight:700; margin-bottom:8px;">Email${canEmail ? ' <span style="font-weight:500; color:var(--muted); font-size:12.5px;">to ' + escapeHtml(app.email) + '</span>' : ''}</div>
         <div class="field" style="margin:0 0 10px;"><label>Subject</label><input id="adSubject" type="text"${canEmail?'':' disabled'}></div>
         <div class="field" style="margin:0 0 4px;"><label>Message</label><textarea id="adMail" rows="8"${canEmail?'':' disabled'}></textarea></div>
+        ${canEmail ? emgHtml('decision', true) : ''}
         <p class="note" style="margin:0 0 10px; font-size:12px;">${canEmail ? `It already opens with "Hi ${escapeHtml(first)}"${accepted ? ', and the portal link is added at the end' : ''}.` : 'No email address on file.'} <button type="button" class="mc-chip" id="adClearMail"${canEmail?'':' disabled'}>Start blank</button></p>
         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;"><button type="button" class="btn small ${accepted?'teal':'ghost app-decline'}" id="adSendEmail"${canEmail?'':' disabled'}>Send email</button><span class="psms-status" id="adEmailSt" role="status" aria-live="polite" style="margin:0;"></span></div>
       </div>
@@ -2715,7 +2718,8 @@ function reviewApplicantDecision({app, decision, reason, commit}){
       if(!title || !mail){ status('adEmailSt', 'Add a subject and a message first.', false); return; }
       busy = true; q('adSendEmail').disabled = true;
       if(!(await ensureCommitted())){ busy = false; q('adSendEmail').disabled = false; status('adEmailSt', 'Could not save the decision. Nothing was sent.', false); return; }
-      await notifyApplicantDecision({app, decision, reason, custom:{ title, mail, sms:'', sendEmail:true, sendSms:false }});
+      await notifyApplicantDecision({app, decision, reason, custom:{ title, mail, sms:'', sendEmail:true, sendSms:false, images:emgGet('decision') }});
+      emgClear('decision'); o.querySelectorAll('.emg').forEach(x=>{ x.style.display = 'none'; });
       busy = false; ['adSubject','adMail','adClearMail'].forEach(i=>q(i).disabled = true);
       status('adEmailSt', 'Email sent. See the Email Log for delivery.', true);
     });
@@ -2743,7 +2747,7 @@ async function notifyApplicantDecision({app, decision, reason, custom}){
   const wantsSms = (typeof app.notifySms==='boolean') ? app.notifySms : !!app.phone;
   const d = custom || Object.assign(applicantDecisionDraft({app, decision, reason}), { sendEmail:true, sendSms:wantsSms });
   // the portal link only goes to people who now have a portal: never to a declined applicant
-  if(d.sendEmail && app.email) dispatchEmails([{ email:app.email, name:app.name, id:app.id, role:'applicant' }], { subject:d.title, body:d.mail, author:ME.name, kind:'decision', noPortalLink:!accepted });
+  if(d.sendEmail && app.email) dispatchEmails([{ email:app.email, name:app.name, id:app.id, role:'applicant' }], { subject:d.title, body:d.mail, author:ME.name, kind:'decision', noPortalLink:!accepted, images:d.images });
   if(d.sendSms && s.webhookUrl && app.phone && String(d.sms||'').trim()){
     queueSmsSend(s.webhookUrl, { to:app.phone, name:app.name, from:ME.name, subject:d.title, message: accepted ? withPortalLink(d.sms) : d.sms,
       recipientId:app.id, recipientRole:'applicant', studentCoordinatorId:null });
@@ -4432,6 +4436,62 @@ async function shareCert(id){
 }
 document.addEventListener('click', e=>{ const b = e.target.closest('[data-share-cert]'); if(b) shareCert(b.dataset.shareCert); });
 
+// ---- Pictures in emails (Ambassador only): choose pictures once, they are uploaded and shown inside the email ----
+const EMG = {}, EMG_MAX = 4;
+(function(){ if(document.getElementById('emgCss')) return; const st = document.createElement('style'); st.id = 'emgCss';
+  st.textContent = '.emg{margin:8px 0 12px;} .emg-row{display:flex; flex-wrap:wrap; gap:8px; align-items:center;} .emg-th{position:relative; width:72px; height:72px; border-radius:10px; overflow:hidden; border:1.5px solid var(--line); background:#f3f3f3;} .emg-th img{width:100%; height:100%; object-fit:cover; display:block;} .emg-x{position:absolute; top:3px; right:3px; width:22px; height:22px; border-radius:50%; border:0; background:rgba(10,24,38,.82); color:#fff; font-size:15px; line-height:20px; cursor:pointer; padding:0;} .emg-add{cursor:pointer;} .emg-st{font-size:12.5px; color:var(--muted); margin-top:6px;} .emg-st.bad{color:#C0392B;}';
+  document.head.appendChild(st); })();
+function emgAllowed(){ return !!(typeof ME !== 'undefined' && ME && ME.role === 'ambassador' && typeof sbReady !== 'undefined' && sbReady); }
+function emgThumbsHtml(key){
+  return (EMG[key] || []).map((p, i)=>`<span class="emg-th"><img src="${escapeHtml(p.u)}" alt=""><button type="button" class="emg-x" data-emg-rm="${escapeHtml(key)}" data-i="${i}" aria-label="Remove picture ${i+1}">&times;</button></span>`).join('');
+}
+// fresh=true starts the picture list empty (used by pop-up windows, which open new each time)
+function emgHtml(key, fresh){
+  if(!emgAllowed()) return '';
+  if(fresh) EMG[key] = [];
+  const n = (EMG[key] || []).length;
+  return `<div class="emg" data-emg-box="${escapeHtml(key)}"><div class="emg-row"><span data-emg-list style="display:contents;">${emgThumbsHtml(key)}</span><label class="mc-chip emg-add"${n >= EMG_MAX ? ' style="display:none"' : ''}>&#128247; Add pictures<input type="file" accept="image/*" multiple hidden data-emg-file="${escapeHtml(key)}"></label></div><div class="emg-st" data-emg-st>${n ? `${n} picture${n===1?'':'s'} will be shown inside the email.` : `Optional. Up to ${EMG_MAX} pictures, shown inside the email.`}</div></div>`;
+}
+function emgBoxes(key){ return Array.from(document.querySelectorAll('[data-emg-box]')).filter(b=>b.dataset.emgBox === key); }
+function emgStatus(key, text, bad){ emgBoxes(key).forEach(b=>{ const el = b.querySelector('[data-emg-st]'); if(el){ el.textContent = text; el.classList.toggle('bad', !!bad); } }); }
+function emgPaint(key){
+  const n = (EMG[key] || []).length;
+  emgBoxes(key).forEach(b=>{ const t = b.querySelector('[data-emg-list]'); if(t) t.innerHTML = emgThumbsHtml(key); const a = b.querySelector('.emg-add'); if(a) a.style.display = n >= EMG_MAX ? 'none' : ''; });
+}
+function emgGet(key){ return (EMG[key] || []).map(p=>p.u).filter(Boolean); }
+function emgClear(key){ EMG[key] = []; emgPaint(key); emgStatus(key, `Optional. Up to ${EMG_MAX} pictures, shown inside the email.`, false); }
+// uploads the chosen files to storage and returns { urls, err }
+async function emgUploadFiles(files, room, onStatus){
+  const imgs = files.filter(f=>/^image\//.test(f.type || '')), urls = []; let err = '';
+  if(!imgs.length) return { urls, err:'Please choose picture files (JPG, PNG or WebP).' };
+  if(room <= 0) return { urls, err:`You can add up to ${EMG_MAX} pictures.` };
+  const take = imgs.slice(0, room);
+  for(let i = 0; i < take.length; i++){
+    if(onStatus) onStatus(`Uploading ${i+1} of ${take.length}…`);
+    try{ const r = await uploadOne(take[i], 'email-images'); urls.push(r.u); }catch(e){ err = friendlyUploadError(e); break; }
+  }
+  if(!err && imgs.length > room) err = `Only the first ${room} were added. The limit is ${EMG_MAX} pictures.`;
+  return { urls, err };
+}
+async function emgAddFiles(key, files){
+  const list = EMG[key] = EMG[key] || [];
+  const r = await emgUploadFiles(files, EMG_MAX - list.length, t=>emgStatus(key, t, false));
+  r.urls.forEach(u=>list.push({ u }));
+  emgPaint(key);
+  emgStatus(key, r.err || `${list.length} picture${list.length===1?'':'s'} will be shown inside the email.`, !!r.err);
+}
+document.addEventListener('change', e=>{
+  const inp = e.target && e.target.closest ? e.target.closest('input[data-emg-file]') : null; if(!inp) return;
+  const key = inp.dataset.emgFile, files = Array.from(inp.files || []); inp.value = '';
+  if(files.length) emgAddFiles(key, files);
+});
+document.addEventListener('click', e=>{
+  const b = e.target && e.target.closest ? e.target.closest('[data-emg-rm]') : null; if(!b) return;
+  const key = b.dataset.emgRm, list = EMG[key] || []; list.splice(+b.dataset.i, 1); emgPaint(key);
+  emgStatus(key, list.length ? `${list.length} picture${list.length===1?'':'s'} will be shown inside the email.` : `Optional. Up to ${EMG_MAX} pictures, shown inside the email.`, false);
+});
+window.EmailPics = { html:emgHtml, get:emgGet, clear:emgClear, allowed:emgAllowed };
+
 // ---- Server email (Brevo): branded, logged, resendable. Falls back to EmailJS when the server is not set up ----
 let _srvEmailQueue = Promise.resolve();
 function queueServerEmail(payload, fallback){
@@ -4447,8 +4507,10 @@ function queueServerEmail(payload, fallback){
     await new Promise(r=>setTimeout(r, 400));
   });
 }
-function dispatchEmails(list, { subject, body, author, kind, noPortalLink, allowInactive }){
+function dispatchEmails(list, { subject, body, author, kind, noPortalLink, allowInactive, images }){
   const msgText = noPortalLink ? body : withPortalLink(body);
+  const pics = (Array.isArray(images) ? images : []).filter(Boolean).slice(0, EMG_MAX);
+  const picTxt = pics.length ? '\n\nPictures:\n' + pics.join('\n') : '';   // EmailJS cannot show pictures, so it gets links
   const s = DB.settings || {};
   const targets = list.filter(r=>r.email && r.notifyEmail!==false);
   const useServer = s.emailMode !== 'emailjs' && typeof sbReady !== 'undefined' && sbReady;
@@ -4456,13 +4518,13 @@ function dispatchEmails(list, { subject, body, author, kind, noPortalLink, allow
     const isStudent = r.coordinatorId !== undefined;
     if(s.emailjsPublicKey && s.emailjsServiceId && s.emailjsTemplateId)
       queueEmailSend({ service_id:s.emailjsServiceId, template_id:s.emailjsTemplateId, user_id:s.emailjsPublicKey,
-        template_params:{ to_email:r.email, to_name:r.name, from_name:author, subject, message:msgText } },
+        template_params:{ to_email:r.email, to_name:r.name, from_name:author, subject, message:msgText + picTxt } },
         { allowInactive:!!allowInactive, name:r.name, subject, message:msgText, author, kind:kind||'', recipientId:r.id, recipientRole:r.role || (isStudent?'student':'coordinator'), studentCoordinatorId:isStudent ? r.coordinatorId : null });
   };
   targets.forEach(r=>{
     if(!useServer){ viaJs(r); return; }
     const isStudent = r.coordinatorId !== undefined;
-    queueServerEmail({ ...(allowInactive ? { allowInactive:true } : {}), to:r.email, name:r.name, subject, message:msgText, author, kind: kind||'', replyTo: ME && ME.email,
+    queueServerEmail({ ...(allowInactive ? { allowInactive:true } : {}), ...(pics.length ? { images:pics } : {}), to:r.email, name:r.name, subject, message:msgText, author, kind: kind||'', replyTo: ME && ME.email,
       recipientId:r.id, recipientRole: r.role || (isStudent ? 'student' : 'coordinator'), studentCoordinatorId: isStudent ? r.coordinatorId : null }, ()=>viaJs(r));
   });
 }
@@ -4513,7 +4575,7 @@ function emailLogPaint(note){
     if(bt.dataset.emRowResend){
       const e = (EMAILLOG||[]).find(x=>x.id===bt.dataset.emRowResend); if(!e) return;
       bt.disabled = true; bt.textContent = 'Sending...';
-      try{ await sb.functions.invoke('send-email', { body:{ to:e.to, name:e.name, subject:e.subject, message:e.message, author:e.author, kind:e.kind, replyTo:ME.email, recipientId:e.recipientId, recipientRole:e.recipientRole, studentCoordinatorId:e.studentCoordinatorId } }); }catch(err){}
+      try{ await sb.functions.invoke('send-email', { body:{ to:e.to, name:e.name, subject:e.subject, message:e.message, author:e.author, kind:e.kind, replyTo:ME.email, recipientId:e.recipientId, recipientRole:e.recipientRole, studentCoordinatorId:e.studentCoordinatorId, ...(Array.isArray(e.images) && e.images.length ? { images:e.images } : {}) } }); }catch(err){}
       await new Promise(r=>setTimeout(r, 1800));
       EMAILLOG = (await sGet('email:log', true)) || [];
       const ok = EMAILLOG.some(d=>d.status==='sent' && d.to===e.to && d.subject===e.subject && d.message===e.message && d.ts>e.ts);
@@ -4526,7 +4588,7 @@ function emailLogPaint(note){
     b.disabled = true; const st = document.getElementById('emailResendStatus'); let n = 0;
     for(const e of out){
       n++; st.textContent = `Resending ${n} of ${out.length}…`;
-      try{ await sb.functions.invoke('send-email', { body:{ to:e.to, name:e.name, subject:e.subject, message:e.message, author:e.author, kind:e.kind, replyTo:ME.email, recipientId:e.recipientId, recipientRole:e.recipientRole, studentCoordinatorId:e.studentCoordinatorId } }); }catch(err){}
+      try{ await sb.functions.invoke('send-email', { body:{ to:e.to, name:e.name, subject:e.subject, message:e.message, author:e.author, kind:e.kind, replyTo:ME.email, recipientId:e.recipientId, recipientRole:e.recipientRole, studentCoordinatorId:e.studentCoordinatorId, ...(Array.isArray(e.images) && e.images.length ? { images:e.images } : {}) } }); }catch(err){}
       await new Promise(r=>setTimeout(r, 400));
     }
     st.textContent = 'Checking results…';
@@ -4597,6 +4659,7 @@ function personalEmailViewOld(){
         <div id="pemTo" class="psms-to">${pemToHtml()}</div>
         <div class="field"><label for="pemSubject">Subject</label><input id="pemSubject" type="text" maxlength="150" placeholder="What is this about?" value="${escapeHtml(PEM.subject)}"></div>
         <div class="field"><label for="pemBody">Message</label><textarea id="pemBody" rows="8" maxlength="3000" placeholder="Write your message">${escapeHtml(PEM.body)}</textarea></div>
+        ${emgHtml('pem')}
         <div class="psms-opts">
           <label><input type="checkbox" id="pemSign" ${PEM.sign?'checked':''}> Sign with my name</label>
           ${portalUrl() ? `<label><input type="checkbox" id="pemLink" ${PEM.link?'checked':''}> Add the portal link</label>` : ''}
@@ -4628,7 +4691,7 @@ async function pemSend(){
   PEM.sending = true; PEM.status = null; pemRefresh();
   let ok = false, msg = '';
   try{
-    const { error } = await sb.functions.invoke('send-email', { body:{ to:st.email, name:st.name, subject, message, author:ME.name, kind:'personal', replyTo:ME.email, recipientId:st.id, recipientRole:'student', studentCoordinatorId:st.coordinatorId||null } });
+    const { error } = await sb.functions.invoke('send-email', { body:{ to:st.email, name:st.name, subject, message, author:ME.name, kind:'personal', replyTo:ME.email, recipientId:st.id, recipientRole:'student', studentCoordinatorId:st.coordinatorId||null, ...(emgGet('pem').length ? { images:emgGet('pem') } : {}) } });
     if(error){
       let code = '', detail = ''; try{ const j = await error.context.json(); code = j.error; detail = j.detail || ''; }catch(e){}
       const s = DB.settings || {};
@@ -4639,7 +4702,7 @@ async function pemSend(){
     } else { ok = true; msg = `Email sent to ${st.name}. Its result will appear under Recent personal emails.`; }
   }catch(e){ msg = `Couldn't send to ${st.name}. Check your connection and try again. Your message is still here.`; }
   PEM.sending = false; PEM.status = { ok, msg };
-  if(ok){ PEM.subject = ''; PEM.body = ''; const a = document.getElementById('pemSubject'), b = document.getElementById('pemBody'); if(a) a.value = ''; if(b) b.value = ''; }
+  if(ok){ emgClear('pem'); PEM.subject = ''; PEM.body = ''; const a = document.getElementById('pemSubject'), b = document.getElementById('pemBody'); if(a) a.value = ''; if(b) b.value = ''; }
   pemRefresh();
   setTimeout(async ()=>{ try{ EMAILLOG = (await sGet('email:log', true)) || []; }catch(e){} const r = document.getElementById('pemRecent'); if(r && currentTab==='personalemail') r.innerHTML = pemRecentHtml(); }, 2500);
 }
@@ -4746,7 +4809,8 @@ function bcView(mode){
         <div class="field"><label for="bcTpl">Quick message</label><div class="psms-opts" style="margin:0; flex-wrap:nowrap"><select id="bcTpl" style="flex:1; min-width:0"><option value="">Choose a ready-made message…</option>${PSMS_TPL.concat(psmsCustomTpl()).map((t,i)=>`<option value="${i}">${escapeHtml(t.length>60?t.slice(0,57)+'…':t)}</option>`).join('')}</select><button type="button" class="mc-chip" id="bcSaveTpl">Save mine</button></div></div>
         <div class="field"><label for="bcBody">Message</label><textarea id="bcBody" rows="5" maxlength="600" placeholder="Write your message">${escapeHtml(S.draft)}</textarea></div>` : `
         <div class="field"><label for="bcSubject">Subject</label><input id="bcSubject" type="text" maxlength="150" placeholder="What is this about?" value="${escapeHtml(S.subject)}"></div>
-        <div class="field"><label for="bcBody">Message</label><textarea id="bcBody" rows="8" maxlength="3000" placeholder="Write your message">${escapeHtml(S.body)}</textarea></div>`}
+        <div class="field"><label for="bcBody">Message</label><textarea id="bcBody" rows="8" maxlength="3000" placeholder="Write your message">${escapeHtml(S.body)}</textarea></div>
+        ${emgHtml('bc')}`}
         <div class="psms-opts">
           <label><input type="checkbox" id="bcSign" ${S.sign?'checked':''}> Sign with my name</label>
           ${portalUrl() ? `<label><input type="checkbox" id="bcLink" ${S.link?'checked':''}> Add the portal link</label>` : ''}
@@ -4804,11 +4868,11 @@ async function bcSend(mode){
     list.forEach(p=>{
       let message = S.body.trim().replace(/\{name\}/g, psmsFirst(p.rec));
       if(S.sign && ME && ME.name) message += `\n\n${ME.name}`;
-      dispatchEmails([Object.assign({}, p.rec, { notifyEmail:true })], { subject:S.subject.trim(), body:message, author:ME.name, kind:'personal', noPortalLink: !S.link, allowInactive: p.set==='inactive' });
+      dispatchEmails([Object.assign({}, p.rec, { notifyEmail:true })], { subject:S.subject.trim(), body:message, author:ME.name, kind:'personal', noPortalLink: !S.link, allowInactive: p.set==='inactive', images:emgGet('bc') });
     });
     S.sending = false;
     S.status = { ok:true, msg:`${list.length} email${list.length===1?'':'s'} queued. They go out one after another, and each result will appear under Recent personal emails and in the Email Log.` };
-    S.subject = ''; S.body = ''; S.sel = {};
+    S.subject = ''; S.body = ''; S.sel = {}; emgClear('bc');
     ['bcSubject','bcBody'].forEach(id=>{ const e = document.getElementById(id); if(e) e.value = ''; });
     const l = document.getElementById('bcList'); if(l) l.innerHTML = bcListHtml(mode);
     bcRefresh(mode);
@@ -5182,7 +5246,7 @@ function nlBuildEmail(d, rec){
       <div style="font:700 12px ${NL_SANS}; letter-spacing:.16em; color:${c};">PAPER ${String(i+1).padStart(2,'0')}</div>
       <h2 style="margin:12px 0 10px; font:700 23px/1.35 ${NL_SERIF}; color:#0B2A3A;">${E(b.title)}</h2>
       ${b.meta?`<div style="font:italic 15px/1.5 ${NL_SERIF}; color:${c}; margin-bottom:18px;">${E(b.meta)}</div>`:''}
-      <div style="font:16px/1.8 ${NL_SANS}; color:#334155;">${P(b.body)}</div>${btn(b, c, '#ffffff', true)}</td></tr></table></td></tr>`).join('');
+      ${nlImg(b)}<div style="font:16px/1.8 ${NL_SANS}; color:#334155;">${P(b.body)}</div>${btn(b, c, '#ffffff', true)}</td></tr></table></td></tr>`).join('');
     inner = `<tr><td class="px" style="background:#0B2A3A; border-radius:12px 12px 0 0; padding:48px 44px 44px;"><div style="font:700 12px ${NL_SANS}; letter-spacing:.22em; color:#5EEAD4;">RESEARCH BRIEF &middot; ${escapeHtml(issue.toUpperCase())}</div><h1 style="margin:16px 0 0; font:700 32px/1.25 ${NL_SERIF}; color:#ffffff;">${E(d.headline)}</h1></td></tr>
       <tr><td class="px" style="background:#F3F6F8; padding:40px 36px 16px;">${greet('#0B2A3A')}${intro('#334155')}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${items}</table></td></tr>
       <tr><td class="px" style="background:#ffffff; padding:40px 44px 44px; border-radius:0 0 12px 12px;">${closing('#334155','#64748B')}</td></tr>${foot('#64748B','#F3F6F8')}`;
@@ -5191,7 +5255,7 @@ function nlBuildEmail(d, rec){
   if(d.type==='competition'){
     const items = blocks.map(b=>`<tr><td style="padding:0 0 28px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#ffffff; border-radius:14px;"><tr>
       <td class="badge-col" width="132" valign="top" style="padding:28px 0 28px 28px;"><div style="background:#F5A524; color:#1D1B3A; border-radius:12px; padding:18px 10px; text-align:center; font:800 15px/1.4 ${NL_SANS};">${b.meta?E(b.meta):'DATE TBA'}</div></td>
-      <td class="body-col" valign="top" style="padding:28px 30px 30px 26px;"><h2 style="margin:0 0 12px; font:800 21px/1.35 ${NL_SANS}; color:#1D1B3A;">${E(b.title)}</h2><div style="font:16px/1.8 ${NL_SANS}; color:#39424D;">${P(b.body)}</div>${btn(b, c, '#ffffff', false)}</td></tr></table></td></tr>`).join('');
+      <td class="body-col" valign="top" style="padding:28px 30px 30px 26px;"><h2 style="margin:0 0 12px; font:800 21px/1.35 ${NL_SANS}; color:#1D1B3A;">${E(b.title)}</h2>${nlImg(b)}<div style="font:16px/1.8 ${NL_SANS}; color:#39424D;">${P(b.body)}</div>${btn(b, c, '#ffffff', false)}</td></tr></table></td></tr>`).join('');
     inner = `<tr><td class="px" style="background:${c}; border-radius:16px 16px 0 0; padding:52px 44px 48px; text-align:left;"><div style="display:inline-block; background:#F5A524; color:#1D1B3A; font:800 12px ${NL_SANS}; letter-spacing:.14em; padding:7px 14px; border-radius:999px;">COMPETITION ALERT</div><h1 style="margin:20px 0 12px; font:800 33px/1.2 ${NL_SANS}; color:#ffffff;">${E(d.headline)}</h1><div style="font:15px ${NL_SANS}; color:#E4DDFB;">${prog} &middot; ${escapeHtml(issue)}</div></td></tr>
       <tr><td class="px" style="background:#EFEAFD; padding:40px 36px 14px;">${greet('#1D1B3A')}${intro('#39424D')}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${items}</table></td></tr>
       <tr><td class="px" style="background:#1D1B3A; padding:40px 44px; border-radius:0 0 16px 16px;">${closing('#F2EFFF','#B9B2E0')}</td></tr>${foot('#B9B2E0','#1D1B3A')}`;
@@ -5200,14 +5264,14 @@ function nlBuildEmail(d, rec){
   if(d.type==='scholarship'){
     const items = blocks.map(b=>`<tr><td style="padding:0 0 40px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:34px 0 40px; border-top:2px dashed #CDE3D3;">
       ${b.meta?`<span style="display:inline-block; background:${c}; color:#ffffff; font:700 12px ${NL_SANS}; letter-spacing:.06em; padding:7px 14px; border-radius:999px;">${E(b.meta)}</span>`:''}
-      <h2 style="margin:18px 0 12px; font:700 23px/1.35 ${NL_SERIF}; color:#14532D;">${E(b.title)}</h2><div style="font:16px/1.8 ${NL_SANS}; color:#3F4A3F;">${P(b.body)}</div>${btn(b, c, c, true)}</td></tr></table></td></tr>`).join('');
+      <h2 style="margin:18px 0 12px; font:700 23px/1.35 ${NL_SERIF}; color:#14532D;">${E(b.title)}</h2>${nlImg(b)}<div style="font:16px/1.8 ${NL_SANS}; color:#3F4A3F;">${P(b.body)}</div>${btn(b, c, c, true)}</td></tr></table></td></tr>`).join('');
     inner = `<tr><td style="background:${c}; height:12px; line-height:12px; font-size:0; border-radius:14px 14px 0 0;">&nbsp;</td></tr>
       <tr><td class="px" style="background:#FBF7EE; padding:50px 44px 18px; text-align:center;"><div style="font:700 12px ${NL_SANS}; letter-spacing:.24em; color:${c};">SCHOLARSHIP NEWS</div><h1 style="margin:16px 0 16px; font:700 32px/1.25 ${NL_SERIF}; color:#14532D;">${E(d.headline)}</h1><div style="width:64px; height:3px; background:#F5A524; margin:0 auto;"></div></td></tr>
       <tr><td class="px" style="background:#FBF7EE; padding:30px 44px 6px;">${greet('#14532D')}${intro('#3F4A3F')}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${items}</table></td></tr>
       <tr><td class="px" style="background:#FBF7EE; padding:8px 44px 48px; border-radius:0 0 14px 14px;">${closing('#3F4A3F','#6B7A6B')}</td></tr>${foot('#6B7A6B','#F1EBDB')}`;
     return shell('#EDE6D3', inner);
   }
-  const items = blocks.map(b=>`<tr><td style="padding:0 0 40px;">${b.meta?`<div style="font:700 12px ${NL_SANS}; letter-spacing:.16em; text-transform:uppercase; color:#7C5CF0; margin-bottom:6px;">${E(b.meta)}</div>`:''}<h2 style="margin:6px 0 12px; font:700 22px/1.35 ${NL_SANS}; color:#1D1B3A;">${E(b.title)}</h2><div style="font:16px/1.8 ${NL_SANS}; color:#39424D;">${P(b.body)}</div>${nlUrl(b.link)?`<div style="margin-top:16px;"><a href="${escapeHtml(nlUrl(b.link))}" style="font:700 15px ${NL_SANS}; color:#7C5CF0; text-decoration:none;">${E(b.btn||T.btn)} &rarr;</a></div>`:''}</td></tr>`).join('');
+  const items = blocks.map(b=>`<tr><td style="padding:0 0 40px;">${b.meta?`<div style="font:700 12px ${NL_SANS}; letter-spacing:.16em; text-transform:uppercase; color:#7C5CF0; margin-bottom:6px;">${E(b.meta)}</div>`:''}<h2 style="margin:6px 0 12px; font:700 22px/1.35 ${NL_SANS}; color:#1D1B3A;">${E(b.title)}</h2>${nlImg(b)}<div style="font:16px/1.8 ${NL_SANS}; color:#39424D;">${P(b.body)}</div>${nlUrl(b.link)?`<div style="margin-top:16px;"><a href="${escapeHtml(nlUrl(b.link))}" style="font:700 15px ${NL_SANS}; color:#7C5CF0; text-decoration:none;">${E(b.btn||T.btn)} &rarr;</a></div>`:''}</td></tr>`).join('');
   inner = `<tr><td class="px" style="background:#ffffff; padding:50px 44px 14px; border-top:7px solid #1D1B3A;"><div style="font:600 14px ${NL_SANS}; color:#64748B;">${prog} &middot; ${escapeHtml(issue)}</div><h1 style="margin:16px 0 24px; font:800 32px/1.25 ${NL_SANS}; color:#1D1B3A;">${E(d.headline)}</h1><div style="height:1px; background:#E2E5EA;"></div></td></tr>
     <tr><td class="px" style="background:#ffffff; padding:30px 44px 8px;">${greet('#1D1B3A')}${intro('#39424D')}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${items}</table></td></tr>
     <tr><td class="px" style="background:#ffffff; padding:12px 44px 48px;"><div style="height:1px; background:#E2E5EA; margin-bottom:32px;"></div>${closing('#39424D','#64748B')}</td></tr>${foot('#64748B','#F4F5F7')}`;
@@ -5256,6 +5320,15 @@ function nlRecipients(){
 }
 
 // ---- the screen ----
+function nlPicsHtml(b, i){
+  if(!emgAllowed()) return '';
+  const l = Array.isArray(b.images) ? b.images : [];
+  return `<div class="emg" data-nl-pics="${i}"><div class="emg-row">${l.map((u, j)=>`<span class="emg-th"><img src="${escapeHtml(u)}" alt=""><button type="button" class="emg-x" data-nl-picrm="${j}" aria-label="Remove picture ${j+1}">&times;</button></span>`).join('')}<label class="mc-chip emg-add"${l.length >= 3 ? ' style="display:none"' : ''}>&#128247; Add pictures<input type="file" accept="image/*" multiple hidden data-nl-picfile="${i}"></label></div><div class="emg-st" data-nl-picst="${i}">${l.length ? `${l.length} picture${l.length===1?'':'s'} under this item.` : 'Optional. Up to 3 pictures, shown under the title.'}</div></div>`;
+}
+function nlImg(b){
+  const l = (Array.isArray(b.images) ? b.images : []).map(nlUrl).filter(Boolean).slice(0, 3);
+  return l.map(u=>`<div style="margin:0 0 18px;"><img src="${escapeHtml(u)}" alt="" width="100%" style="display:block; width:100%; max-width:100%; height:auto; border:0; border-radius:10px;"></div>`).join('');
+}
 function nlBlockHtml(b, i, n){
   const T = NL_TYPES[NL.type];
   return `<div class="nl-block" data-bi="${i}"><div class="nl-block-h"><b>${NL.type==='research'?'Paper':NL.type==='competition'?'Competition':NL.type==='scholarship'?'Scholarship':'Item'} ${i+1}</b>
@@ -5263,6 +5336,7 @@ function nlBlockHtml(b, i, n){
     <div class="field"><label>Title</label><input data-f="title" maxlength="160" value="${escapeHtml(b.title)}" placeholder="Headline for this item"></div>
     <div class="field"><label>${escapeHtml(T.metaLabel)}</label><input data-f="meta" maxlength="120" value="${escapeHtml(b.meta)}" placeholder="${escapeHtml(T.metaPh)}"></div>
     <div class="field"><label>Summary</label><textarea data-f="body" rows="10" maxlength="12000" style="min-height:180px; resize:vertical;" placeholder="Write the full summary here. Leave a blank line between paragraphs.">${escapeHtml(b.body)}</textarea></div>
+    ${nlPicsHtml(b, i)}
     <div class="nl-two"><div class="field"><label>Link (optional)</label><input data-f="link" type="url" maxlength="400" value="${escapeHtml(b.link)}" placeholder="https://"></div>
     <div class="field"><label>Button text</label><input data-f="btn" maxlength="40" value="${escapeHtml(b.btn)}" placeholder="${escapeHtml(T.btn)}"></div></div></div>`;
 }
@@ -5362,6 +5436,21 @@ function wireNewsletter(){
     NL.type = b.dataset.nlType; q('nlTypes').innerHTML = nlTypesHtml(); q('nlBlocks').innerHTML = nlBlocksHtml(); touch(); nlPreview(true);
   });
   const blocks = q('nlBlocks');
+  blocks.addEventListener('change', async e=>{
+    const inp = e.target.closest('[data-nl-picfile]'); if(!inp) return;
+    const i = +inp.dataset.nlPicfile, b = NL.blocks[i], files = Array.from(inp.files || []); inp.value = ''; if(!b || !files.length) return;
+    b.images = Array.isArray(b.images) ? b.images : [];
+    const st = t=>{ const el = blocks.querySelector('[data-nl-picst="' + i + '"]'); if(el){ el.textContent = t; el.classList.remove('bad'); } };
+    const r = await emgUploadFiles(files, 3 - b.images.length, st);
+    r.urls.forEach(u=>b.images.push(u));
+    blocks.innerHTML = nlBlocksHtml(); touch(); nlPreview(true);
+    if(r.err){ const el = blocks.querySelector('[data-nl-picst="' + i + '"]'); if(el){ el.textContent = r.err; el.classList.add('bad'); } }
+  });
+  blocks.addEventListener('click', e=>{
+    const rm = e.target.closest('[data-nl-picrm]'); if(!rm) return;
+    const w = e.target.closest('[data-bi]'); if(!w) return; const b = NL.blocks[+w.dataset.bi]; if(!b || !Array.isArray(b.images)) return;
+    b.images.splice(+rm.dataset.nlPicrm, 1); blocks.innerHTML = nlBlocksHtml(); touch(); nlPreview(true);
+  });
   blocks.addEventListener('input', e=>{ const w = e.target.closest('[data-bi]'), f = e.target.dataset.f; if(!w || !f) return; NL.blocks[+w.dataset.bi][f] = e.target.value; touch(); });
   blocks.addEventListener('click', e=>{
     if(e.target.id==='nlAdd'){ NL.blocks.push({ title:'', meta:'', body:'', link:'', btn:'' }); blocks.innerHTML = nlBlocksHtml(); touch(); return; }
@@ -5766,6 +5855,7 @@ function applicantMsgView(){
     <div id="amCount" class="note" style="margin:-4px 0 10px;"></div>
     <div class="field"><label>Subject</label><input id="amSubject" maxlength="150" placeholder="e.g. Applications are now open"></div>
     <div class="field"><label>Message</label><textarea id="amBody" rows="7" maxlength="1500" placeholder="Write your announcement"></textarea></div>
+    ${emgHtml('am')}
     <div style="margin:-2px 0 10px;"><button class="btn ghost small" id="amTpl" type="button">Fill in the "applications are open" message</button></div>
     <label class="eb-check"><input type="checkbox" id="amEmail" checked> Send by email</label>
     <label class="eb-check"><input type="checkbox" id="amSms"> Also send a text message to those with a phone number (uses SMS credit)</label>
@@ -5788,11 +5878,11 @@ function wireApplicantMsg(){
     if(!l.length){ st.textContent = 'There is nobody in that group yet.'; return; }
     if(!confirm(`Send this to ${l.length} ${l.length===1?'person':'people'}?`)) return;
     let emails = 0, texts = 0;
-    if(q('amEmail').checked){ const t = l.filter(x=>x.email); emails = t.length; dispatchEmails(t.map(x=>({ email:x.email, name:x.name, id:x.id, role:'applicant' })), { subject, body, author:ME.name, kind:'applicant-update' }); }
+    if(q('amEmail').checked){ const t = l.filter(x=>x.email); emails = t.length; dispatchEmails(t.map(x=>({ email:x.email, name:x.name, id:x.id, role:'applicant' })), { subject, body, author:ME.name, kind:'applicant-update', images:emgGet('am') }); }
     const s = DB.settings || {};
     if(q('amSms').checked && s.webhookUrl){ l.filter(x=>x.phone).forEach(x=>{ texts++; queueSmsSend(s.webhookUrl, { to:x.phone, name:x.name, from:ME.name, subject, message:body, recipientId:x.id, recipientRole:'applicant', studentCoordinatorId:null }); }); }
     st.textContent = `Sending ${emails} email${emails===1?'':'s'}${q('amSms').checked ? ` and ${texts} text${texts===1?'':'s'}` : ''}. Watch the Email Log for results.`;
-    q('amSubject').value = ''; q('amBody').value = '';
+    q('amSubject').value = ''; q('amBody').value = ''; emgClear('am');
   });
 }
 
@@ -6813,6 +6903,7 @@ function stepDownDialog(coord, kids){
       <div id="sdMail" style="margin:6px 0 10px;">
         <div class="field" style="margin:0 0 8px;"><label>Subject</label><input id="sdSubject"></div>
         <div class="field" style="margin:0;"><label>Message <span style="text-transform:none; font-weight:400;">(each student gets "Dear [first name]," at the top and your name at the bottom)</span></label><textarea id="sdBody" rows="11" style="width:100%; font-family:inherit; font-size:13.5px;"></textarea></div>
+        ${emgHtml('sd', true)}
       </div>` : ''}
       <label class="eb-check"><input type="checkbox" id="sdKeep" checked> Keep on file as a former coordinator, so a certificate can still be issued and verified <span style="color:var(--muted); font-size:12px;">(private list, not part of the programme)</span></label>
       <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px;"><button class="btn ghost small" id="sdNo" type="button">Cancel</button><button class="btn amber small" id="sdGo" type="button">Step down</button></div></div>`;
@@ -6828,7 +6919,7 @@ function stepDownDialog(coord, kids){
       const mail = !!(kids.length && o.querySelector('#sdEmail').checked);
       const subject = kids.length ? o.querySelector('#sdSubject').value.trim() : '', body = kids.length ? o.querySelector('#sdBody').value.trim() : '';
       if(mail && (!subject || !body)){ alert('Please fill in the subject and the message, or untick the email.'); return; }
-      done({ email:mail, subject, body, keep:o.querySelector('#sdKeep').checked });
+      done({ email:mail, subject, body, keep:o.querySelector('#sdKeep').checked, images:mail ? emgGet('sd') : [] });
     });
   });
 }
@@ -6859,7 +6950,7 @@ async function stepDownCoordinator(id){
   let sent = 0;
   if(opt.email){
     kids.filter(s=>s.email).forEach(s=>{
-      dispatchEmails([Object.assign({}, s, { notifyEmail:true })], { subject:opt.subject, body:`Dear ${firstNameOf(s.name)},\n\n${opt.body}\n\nWarm regards,\n${ME.name}`, author:ME.name, kind:'coordinator-change' });
+      dispatchEmails([Object.assign({}, s, { notifyEmail:true })], { subject:opt.subject, body:`Dear ${firstNameOf(s.name)},\n\n${opt.body}\n\nWarm regards,\n${ME.name}`, author:ME.name, kind:'coordinator-change', images:opt.images });
       sent++;
     });
   }
@@ -7521,10 +7612,10 @@ function askClassChannels(title){
       <label class="eb-check"><input type="checkbox" id="ccEmail" ${saved.email?'checked':''}> Email</label>
       <label class="eb-check"><input type="checkbox" id="ccSms" ${saved.sms?'checked':''}> Text message <span style="color:var(--muted); font-size:12px;">(uses SMS credit${s.webhookUrl?'':'; SMS is not connected'})</span></label>
       <label class="eb-check"><input type="checkbox" id="ccPush" ${saved.push?'checked':''}> App notification (web push)</label>
-      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px;"><button class="btn ghost small" id="ccSkip" type="button">Don't notify</button><button class="btn teal small" id="ccGo" type="button">Send</button></div></div>`;
+      ${emgHtml('classdlg', true)}<div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px;"><button class="btn ghost small" id="ccSkip" type="button">Don't notify</button><button class="btn teal small" id="ccGo" type="button">Send</button></div></div>`;
     document.body.appendChild(o); o.querySelector('#ccTitle').textContent = title;
-    const done = ch=>{ if(ch.email||ch.sms||ch.push){ try{ localStorage.setItem(CLASS_CH_KEY, JSON.stringify(ch)); }catch(e){} } o.remove(); resolve(ch); };
-    o.querySelector('#ccGo').addEventListener('click', ()=>done({ email:o.querySelector('#ccEmail').checked, sms:o.querySelector('#ccSms').checked, push:o.querySelector('#ccPush').checked }));
+    const done = ch=>{ if(ch.email||ch.sms||ch.push){ try{ localStorage.setItem(CLASS_CH_KEY, JSON.stringify({ email:ch.email, sms:ch.sms, push:ch.push })); }catch(e){} } o.remove(); resolve(ch); };
+    o.querySelector('#ccGo').addEventListener('click', ()=>done({ email:o.querySelector('#ccEmail').checked, sms:o.querySelector('#ccSms').checked, push:o.querySelector('#ccPush').checked, images:emgGet('classdlg') }));
     o.querySelector('#ccSkip').addEventListener('click', ()=>done({ email:false, sms:false, push:false }));
   });
 }
@@ -7546,7 +7637,7 @@ async function sendClassNotice(cs, ch, kind, opts){
   }
   if(ch.email){
     const n = rec.filter(r=>r.email && r.notifyEmail!==false).length;
-    try{ dispatchEmails(rec, { subject:title, body, author:who, kind:'class' }); out.push(`email to ${n}`); }catch(e){ console.error(e); out.push('email failed'); }
+    try{ dispatchEmails(rec, { subject:title, body, author:who, kind:'class', images:(ch.images || []) }); out.push(`email to ${n}`); }catch(e){ console.error(e); out.push('email failed'); }
   }
   if(ch.sms){
     if(!s.webhookUrl) out.push('texts not sent (SMS is not connected in Settings)');
@@ -7574,6 +7665,7 @@ function classesAdminView(){
       <div class="field" style="margin:0;"><label>Ends (Accra time)</label><input id="classEnd" type="datetime-local"></div>
     </div>
     <div class="field"><label>Notes for students</label><textarea id="classNotes" rows="2" placeholder="What to bring or revise beforehand"></textarea></div>
+    ${emgHtml('class')}
     <div class="field">
       <label>Who is it for?</label>
       <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:8px;">
@@ -7631,7 +7723,8 @@ function wireClasses(){
     try{ await saveKey('callsheets'); }catch(e){ console.error(e); }
     try{ await syncPublicDirectory(); }catch(e){}
     render('classes');
-    const note = await sendClassNotice(cs, ch, 'new');
+    const note = await sendClassNotice(cs, Object.assign({}, ch, { images:emgGet('class') }), 'new');
+    emgClear('class');
     alert('Class scheduled. ' + note);
   });
   document.querySelectorAll('[data-class-notify]').forEach(b=>b.addEventListener('click', async ()=>{
@@ -7784,6 +7877,7 @@ function interviewPanelHtml(a){
       <input type="text" data-intf="panelExtra" data-intid="${id}" value="${escapeHtml(d.panelExtra||'')}" placeholder="Other panelists (optional), e.g. a guest examiner" style="margin-top:8px;">
     </div>
     <div class="field" style="margin:10px 0 0;"><label>What the applicant should prepare, and any instructions</label><textarea rows="3" data-intf="notes" data-intid="${id}">${escapeHtml(d.notes||'')}</textarea></div>
+    ${emgHtml('intv:' + id)}
     <div class="field" style="margin:10px 0 0;"><label>Send the details to ${escapeHtml(intvFirst(a.name))} by</label>
       <div style="display:flex; flex-wrap:wrap; gap:6px 18px;">
         <label class="eb-check" style="margin:0;"><input type="checkbox" data-intf="email" data-intid="${id}"${d.email && a.email?' checked':''}${a.email?'':' disabled'}> Email${a.email ? ' (' + escapeHtml(a.email) + ')' : ' (none on file)'}</label>
@@ -7814,7 +7908,8 @@ async function sendInterviewInvite(id, btn){
   if(viaEmail){
     // the email template already greets the person by name, so the body starts straight with the invitation
     const body = intvMessageLines(a, interview, false).concat(['', ME.name, 'Programme Ambassador']).join('\n');
-    dispatchEmails([{ email:a.email, name:a.name, id:a.id, role:'applicant' }], { subject:`Your interview for ${programName()}: ${intvWhen(when, false)}`, body, author:ME.name, kind:'interview', noPortalLink:true });
+    dispatchEmails([{ email:a.email, name:a.name, id:a.id, role:'applicant' }], { subject:`Your interview for ${programName()}: ${intvWhen(when, false)}`, body, author:ME.name, kind:'interview', noPortalLink:true, images:emgGet('intv:' + id) });
+    emgClear('intv:' + id);
   }
   if(viaSms){
     const sms = `Hi ${first}, you are invited to your ${programName()} interview: ${intvWhen(when, false)} (${zone}), ${interview.mode}. ${interview.where}.${interview.panel ? ' Panel: ' + interview.panel + '.' : ''} Please reply to confirm.`;
@@ -8025,6 +8120,7 @@ function announceView(canPost){
   <div class="card" style="margin-bottom:18px;">
     <div class="field" style="margin:0 0 10px;"><label>Title</label><input id="annTitle" placeholder="e.g. Application deadline reminder"></div>
     <div class="field" style="margin:0 0 10px;"><label>Message</label><textarea id="annBody" rows="3" placeholder="Write your announcement"></textarea></div>
+    ${emgHtml('ann')}
     <div class="field" style="margin:0 0 12px;"><label>Send to</label><select id="annAudience"><option value="all">Everyone (coordinators and students)</option><option value="coordinators">Coordinators only</option><option value="students">Students only</option></select></div>
     <button class="btn amber small" id="addAnnBtn">Post announcement</button>
   </div>` : ''}
@@ -9047,7 +9143,7 @@ async function examReleaseResults(id){
   const msg = `Release the results of "${e.title}"?\n\n${sids.length} student${sids.length===1?'':'s'} took part and ${coords.length} coordinator${coords.length===1?'':'s'} will be told.` + (unscored ? `\n\nWarning: ${unscored} student${unscored===1?' has':'s have'} no score yet and will see "not scored yet" until you add it.` : '') + '\n\nStudents and coordinators get an in-portal notification and an app notification (if they turned it on). You choose email or SMS next.';
   if(!confirm(msg)) return;
   const title = `Results released: ${e.title}`;
-  const ch = await askChannels(title);
+  const ch = await askChannels(title, { pictures:true });
   const ok = await examPatch(id, x=>{ x.resultsReleasedAt = new Date().toISOString(); x.resultsReleasedBy = ME.name; });
   if(!ok){ return alert('The results could not be released. Check your connection and try again.'); }
   const stuBody = `Your result for "${e.title}" is out. Open the Exams tab in your portal to see your score and feedback.`;
@@ -9055,7 +9151,7 @@ async function examReleaseResults(id){
   const common = { role:'ambassador', author:ME.name, coordinatorId:null, link:'exams', refId:'results:'+id, date:today(), seenBy:{[ME.id]:Date.now()} };
   await appendShared('notifications', { ...common, id:uid(), ts:Date.now(), title:`Your results are out: ${e.title}`, body:stuBody, toIds:students.map(s=>s.id) });
   if(coords.length) await appendShared('notifications', { ...common, id:uid(), ts:Date.now()+1, title:`Students' results are out: ${e.title}`, body:coBody, toIds:coords.map(c=>c.id) });
-  if(ch.email){ dispatchEmails(students, { subject:title, body:stuBody, author:ME.name, kind:'results' }); if(coords.length) dispatchEmails(coords, { subject:title, body:coBody, author:ME.name, kind:'results' }); }
+  if(ch.email){ dispatchEmails(students, { subject:title, body:stuBody, author:ME.name, kind:'results', images:ch.images }); if(coords.length) dispatchEmails(coords, { subject:title, body:coBody, author:ME.name, kind:'results', images:ch.images }); }
   const s = DB.settings || {};
   if(ch.sms && s.webhookUrl){
     students.filter(r=>r.phone && r.notifySms).forEach(r=>queueSmsSend(s.webhookUrl, { to:r.phone, name:r.name, from:ME.name, subject:title, message:withPortalLink(stuBody), recipientId:r.id, recipientRole:'student', studentCoordinatorId:r.coordinatorId }));
@@ -9784,7 +9880,8 @@ function wireHandlers(tab){
     const newAlert = { id:uid(), title, message, priority, actionLabel, actionUrl, target, coordinatorId, author:ME.name, authorRole:ME.role, date:today(), ts:Date.now(), views:{[ME.id]:Date.now()}, acks:{} };
     DB.alerts.push(newAlert);
     await saveKey('alerts');
-    await dispatchAlertNotifications(newAlert);
+    await dispatchAlertNotifications(newAlert, emgGet('alert'));
+    emgClear('alert');
     render('alerts');
   });
   document.querySelectorAll('[data-remove-alert]').forEach(b=>b.addEventListener('click', async ()=>{
@@ -10063,7 +10160,8 @@ function wireHandlers(tab){
     try{
       const annId = uid();
       await appendShared('announcements', {id:annId, title, body, audience, date:today(), ts:Date.now(), seenBy:{[ME.id]:Date.now()}});
-      await notifyBroadcast({title, body, coordinatorId:null, author:ME.name, role:'ambassador', refId:annId, audience});
+      await notifyBroadcast({title, body, coordinatorId:null, author:ME.name, role:'ambassador', refId:annId, audience, images:emgGet('ann')});
+      emgClear('ann');
     }catch(e){ annBtn.disabled = false; console.error(e); return alert('That announcement did not finish posting. Please check before trying again.'); }
     render('announce');
   });
@@ -11068,6 +11166,7 @@ function actReachView(){
     <div class="field"><label for="rcAud">Who</label><select id="rcAud">${opt('students_low','Slipping students (still active, away for 7+ days)')}${opt('coords_very','Quiet coordinators (14+ days)')}${opt('coords_low','All inactive coordinators (7+ days)')}</select></div>
     <div class="field"><label for="rcSubject">Email subject</label><input id="rcSubject" maxlength="150" value="${escapeHtml(REACH.subject)}"></div>
     <div class="field"><label for="rcBody">Message (use {name} and {days})</label><textarea id="rcBody" rows="8" maxlength="1500">${escapeHtml(REACH.body)}</textarea></div>
+    ${emgHtml('reach')}
     <div class="psms-foot"><span class="psms-count" id="rcCount"></span><button class="btn teal" id="rcSend" type="button">Email everyone listed</button></div>
     <div id="rcStatus" class="psms-status" role="status" aria-live="polite">${escapeHtml(REACH.status)}</div>
   </div>
@@ -11086,11 +11185,11 @@ async function reachSendAll(){
   for(let i=0;i<rec.length;i++){
     const r = rec[i]; status(`Sending ${i+1} of ${rec.length}…`);
     try{
-      const { error } = await sb.functions.invoke('send-email', { body:{ to:r.email, name:r.name, subject, message:reachFill(body, r), author:ME.name, kind:'activity', replyTo:ME.email, recipientId:r.id, recipientRole:r.kind, studentCoordinatorId:r.coordinatorId||null } });
+      const { error } = await sb.functions.invoke('send-email', { body:{ to:r.email, name:r.name, subject, message:reachFill(body, r), author:ME.name, kind:'activity', replyTo:ME.email, recipientId:r.id, recipientRole:r.kind, studentCoordinatorId:r.coordinatorId||null, ...(emgGet('reach').length ? { images:emgGet('reach') } : {}) } });
       if(error){ fail++; if(!firstErr){ try{ const j = await error.context.json(); firstErr = j.error==='not_configured' ? 'Server email is not set up yet.' : (j.detail||j.error||''); }catch(e){} } } else ok++;
     }catch(e){ fail++; }
   }
-  REACH.sending = false; if(btn) btn.disabled = false;
+  REACH.sending = false; if(btn) btn.disabled = false; if(ok) emgClear('reach');
   status(`${ok} email${ok===1?'':'s'} sent${fail ? `, ${fail} failed${firstErr?` (${firstErr})`:''}` : ''}.`);
   if(ok) logDuty('activity', `Emailed ${ok} ${REACH.audience.startsWith('coords')?'coordinator':'student'}${ok===1?'':'s'} about inactivity`);
 }
@@ -11235,7 +11334,7 @@ function wireDuty(tab){
       q('deSubject').addEventListener('input', e=>{ DUTYUI.emailSubject = e.target.value; });
       q('deNote').addEventListener('input', e=>{ DUTYUI.emailNote = e.target.value; refreshFrame(); });
       q('deExtra').addEventListener('input', e=>{ DUTYUI.emailExtra = e.target.value; refreshFrame(); });
-      const refreshFrame = ()=>{ const f = q('deFrame'); if(f){ const pp = dutyPerson(DUTYUI.emailFor) || {}; f.srcdoc = dutyEmailPreviewDoc(pp.name, DUTYUI.emailSubject, dutyEmailCurrent().blocks); } };
+      const refreshFrame = ()=>{ const f = q('deFrame'); if(f){ const pp = dutyPerson(DUTYUI.emailFor) || {}; f.srcdoc = dutyEmailPreviewDoc(pp.name, DUTYUI.emailSubject, dutyEmailCurrent().blocks, emgGet('duty')); } };
       q('deSend').addEventListener('click', sendDutyEmail);
       q('dePreview').addEventListener('click', ()=>{ DUTYUI.emailPreview = !DUTYUI.emailPreview; render('duties'); });
       q('deClose').addEventListener('click', ()=>{ DUTYUI.emailFor = null; render('duties'); });
@@ -11392,9 +11491,9 @@ function dutyBlocksHtml(blocks){
   }
   return out.join('');
 }
-function dutyEmailPreviewDoc(name, subject, blocks){
+function dutyEmailPreviewDoc(name, subject, blocks, images){
   const first = escapeHtml(String(name||'').trim().split(/\s+/)[0] || 'there');
-  return `<!doctype html><html><body style="margin:0;"><div style="background:#F6F4EE;padding:24px 12px;font-family:Arial,Helvetica,sans-serif;"><table role="presentation" width="100%" style="max-width:600px;margin:0 auto;border-collapse:collapse;"><tr><td style="background:#0A1826;color:#fff;padding:18px 24px;border-radius:12px 12px 0 0;"><div style="font-size:12px;letter-spacing:.12em;color:#E39A3B;font-weight:bold;">CHEMISTRY COMPETITION PREP</div></td></tr><tr><td style="background:#E39A3B;height:4px;line-height:4px;font-size:0;">&nbsp;</td></tr><tr><td style="background:#fff;padding:24px;color:#1F2933;font-size:15px;line-height:1.6;"><p style="margin:0 0 6px;">Hi ${first},</p><h2 style="margin:0 0 16px;font-size:20px;color:#0A1826;">${escapeHtml(subject)}</h2>${dutyBlocksHtml(blocks)}<p style="margin:18px 0 0;color:#5B6670;font-size:13px;">From ${escapeHtml(ME.name)}<br>Chemistry Competition Prep</p></td></tr></table></div></body></html>`;
+  return `<!doctype html><html><body style="margin:0;"><div style="background:#F6F4EE;padding:24px 12px;font-family:Arial,Helvetica,sans-serif;"><table role="presentation" width="100%" style="max-width:600px;margin:0 auto;border-collapse:collapse;"><tr><td style="background:#0A1826;color:#fff;padding:18px 24px;border-radius:12px 12px 0 0;"><div style="font-size:12px;letter-spacing:.12em;color:#E39A3B;font-weight:bold;">CHEMISTRY COMPETITION PREP</div></td></tr><tr><td style="background:#E39A3B;height:4px;line-height:4px;font-size:0;">&nbsp;</td></tr><tr><td style="background:#fff;padding:24px;color:#1F2933;font-size:15px;line-height:1.6;"><p style="margin:0 0 6px;">Hi ${first},</p><h2 style="margin:0 0 16px;font-size:20px;color:#0A1826;">${escapeHtml(subject)}</h2>${dutyBlocksHtml(blocks)}${(images||[]).map(u=>`<p style="margin:0 0 14px;"><img src="${escapeHtml(u)}" alt="" style="display:block;width:100%;max-width:552px;height:auto;border-radius:8px;"></p>`).join('')}<p style="margin:18px 0 0;color:#5B6670;font-size:13px;">From ${escapeHtml(ME.name)}<br>Chemistry Competition Prep</p></td></tr></table></div></body></html>`;
 }
 function dutyEmailDefaults(k){
   const d = DUTY_INFO[k];
@@ -11412,6 +11511,7 @@ function dutyEmailComposeHtml(){
     <div class="field"><label for="deSubject">Subject</label><input id="deSubject" maxlength="150" value="${escapeHtml(DUTYUI.emailSubject)}"></div>
     <div class="field"><label for="deNote">Opening note</label><textarea id="deNote" rows="3" maxlength="600">${escapeHtml(DUTYUI.emailNote)}</textarea></div>
     <div class="field"><label for="deExtra">Additional information (one point per line)</label><textarea id="deExtra" rows="6" maxlength="1500">${escapeHtml(DUTYUI.emailExtra)}</textarea></div>
+    ${emgHtml('duty')}
     <p class="note" style="margin:0 0 10px;">The responsibilities and expected outcomes for this role are added automatically.</p>
     <div style="display:flex; flex-wrap:wrap; gap:8px;"><button class="btn teal" id="deSend" type="button" ${p.email?'':'disabled'}>Send email</button><button class="btn ghost small" id="dePreview" type="button">${DUTYUI.emailPreview?'Hide preview':'Preview email'}</button><button class="btn ghost small" id="deClose" type="button">Close</button></div>
     <div id="deStatus" class="psms-status" role="status" aria-live="polite">${escapeHtml(DUTYUI.emailStatus||'')}</div>
@@ -11429,9 +11529,9 @@ async function sendDutyEmail(){
   const btn = document.getElementById('deSend'); if(btn) btn.disabled = true; status('Sending…');
   const cur = dutyEmailCurrent();
   try{
-    const { error } = await sb.functions.invoke('send-email', { body:{ to:p.email, name:p.name, subject, message:cur.message, blocks:cur.blocks, author:ME.name, kind:'appointment', replyTo:ME.email, recipientId:p.id, recipientRole:'coordinator' } });
+    const { error } = await sb.functions.invoke('send-email', { body:{ to:p.email, name:p.name, subject, message:cur.message, blocks:cur.blocks, author:ME.name, kind:'appointment', replyTo:ME.email, recipientId:p.id, recipientRole:'coordinator', ...(emgGet('duty').length ? { images:emgGet('duty') } : {}) } });
     if(error){ let why = ''; try{ const j = await error.context.json(); why = j.error==='not_configured' ? 'Server email is not set up yet.' : (j.detail||j.error||''); }catch(e){} status('Could not send'+(why?': '+why:'. Check your connection and try again.')); if(btn) btn.disabled = false; return; }
-    status('Sent ✓ The appointment email is on its way.');
+    status('Sent ✓ The appointment email is on its way.'); emgClear('duty');
     logDuty('assign', `Emailed the appointment letter to ${p.name||p.email} (${DUTY_INFO[DUTYUI.emailFor].title})`);
   }catch(e){ status('Could not send. Check your connection and try again.'); }
   if(btn) btn.disabled = false;
