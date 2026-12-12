@@ -4439,27 +4439,29 @@ document.addEventListener('click', e=>{ const b = e.target.closest('[data-share-
 // ---- Pictures in emails (Ambassador only): choose pictures once, they are uploaded and shown inside the email ----
 const EMG = {}, EMG_MAX = 4;
 (function(){ if(document.getElementById('emgCss')) return; const st = document.createElement('style'); st.id = 'emgCss';
-  st.textContent = '.emg{margin:8px 0 12px;} .emg-row{display:flex; flex-wrap:wrap; gap:8px; align-items:center;} .emg-th{position:relative; width:72px; height:72px; border-radius:10px; overflow:hidden; border:1.5px solid var(--line); background:#f3f3f3;} .emg-th img{width:100%; height:100%; object-fit:cover; display:block;} .emg-x{position:absolute; top:3px; right:3px; width:22px; height:22px; border-radius:50%; border:0; background:rgba(10,24,38,.82); color:#fff; font-size:15px; line-height:20px; cursor:pointer; padding:0;} .emg-add{cursor:pointer;} .emg-st{font-size:12.5px; color:var(--muted); margin-top:6px;} .emg-st.bad{color:#C0392B;}';
+  st.textContent = '.emg{margin:8px 0 12px;} .emg-row{display:flex; flex-wrap:wrap; gap:8px; align-items:center;} .emg-th{position:relative; width:72px; height:72px; border-radius:10px; overflow:hidden; border:1.5px solid var(--line); background:#f3f3f3;} .emg-th img{width:100%; height:100%; object-fit:cover; display:block;} .emg-x{position:absolute; top:3px; right:3px; width:22px; height:22px; border-radius:50%; border:0; background:rgba(10,24,38,.82); color:#fff; font-size:15px; line-height:20px; cursor:pointer; padding:0;} .emg-add{cursor:pointer;} .emg-st{font-size:12.5px; color:var(--muted); margin-top:6px;} .emg-st.bad{color:#C0392B;} .emg{border:1.5px dashed var(--line); border-radius:12px; padding:10px; transition:background .15s, border-color .15s;} .emg.emg-drop{border-color:#E39A3B; background:rgba(227,154,59,.10);} .emg-th{cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none;} .emg-th img{pointer-events:none; -webkit-user-drag:none;} .emg-th.emg-dragging{opacity:.3;} .emg-th.emg-over{outline:3px solid #E39A3B; outline-offset:1px;} .emg-ghost{position:fixed; z-index:100000; pointer-events:none; margin:0; box-shadow:0 8px 22px rgba(0,0,0,.35); opacity:.92; transform:scale(1.08);} .emg-num{position:absolute; left:3px; bottom:3px; min-width:18px; height:18px; padding:0 4px; border-radius:9px; background:rgba(10,24,38,.82); color:#fff; font-size:11px; line-height:18px; text-align:center;}';
   document.head.appendChild(st); })();
 function emgAllowed(){ return !!(typeof ME !== 'undefined' && ME && ME.role === 'ambassador' && typeof sbReady !== 'undefined' && sbReady); }
 function emgThumbsHtml(key){
-  return (EMG[key] || []).map((p, i)=>`<span class="emg-th"><img src="${escapeHtml(p.u)}" alt=""><button type="button" class="emg-x" data-emg-rm="${escapeHtml(key)}" data-i="${i}" aria-label="Remove picture ${i+1}">&times;</button></span>`).join('');
+  return (EMG[key] || []).map((p, i)=>`<span class="emg-th" data-i="${i}" title="Drag to change the order"><img src="${escapeHtml(p.u)}" alt="" draggable="false"><span class="emg-num">${i+1}</span><button type="button" class="emg-x" data-emg-rm="${escapeHtml(key)}" data-i="${i}" aria-label="Remove picture ${i+1}">&times;</button></span>`).join('');
 }
 // fresh=true starts the picture list empty (used by pop-up windows, which open new each time)
+function emgNote(n){ return n ? `${n} picture${n===1?'':'s'} will be shown inside the email${n>1 ? ', in the order shown. Drag a picture to move it' : ''}.` : `Optional. Up to ${EMG_MAX} pictures, shown inside the email. Tap Add pictures, or drop pictures here.`; }
 function emgHtml(key, fresh){
   if(!emgAllowed()) return '';
   if(fresh) EMG[key] = [];
   const n = (EMG[key] || []).length;
-  return `<div class="emg" data-emg-box="${escapeHtml(key)}"><div class="emg-row"><span data-emg-list style="display:contents;">${emgThumbsHtml(key)}</span><label class="mc-chip emg-add"${n >= EMG_MAX ? ' style="display:none"' : ''}>&#128247; Add pictures<input type="file" accept="image/*" multiple hidden data-emg-file="${escapeHtml(key)}"></label></div><div class="emg-st" data-emg-st>${n ? `${n} picture${n===1?'':'s'} will be shown inside the email.` : `Optional. Up to ${EMG_MAX} pictures, shown inside the email.`}</div></div>`;
+  return `<div class="emg" data-emg-box="${escapeHtml(key)}"><div class="emg-row"><span data-emg-list style="display:contents;">${emgThumbsHtml(key)}</span><label class="mc-chip emg-add"${n >= EMG_MAX ? ' style="display:none"' : ''}>&#128247; Add pictures<input type="file" accept="image/*" multiple hidden data-emg-file="${escapeHtml(key)}"></label></div><div class="emg-st" data-emg-st>${emgNote(n)}</div></div>`;
 }
 function emgBoxes(key){ return Array.from(document.querySelectorAll('[data-emg-box]')).filter(b=>b.dataset.emgBox === key); }
 function emgStatus(key, text, bad){ emgBoxes(key).forEach(b=>{ const el = b.querySelector('[data-emg-st]'); if(el){ el.textContent = text; el.classList.toggle('bad', !!bad); } }); }
 function emgPaint(key){
   const n = (EMG[key] || []).length;
   emgBoxes(key).forEach(b=>{ const t = b.querySelector('[data-emg-list]'); if(t) t.innerHTML = emgThumbsHtml(key); const a = b.querySelector('.emg-add'); if(a) a.style.display = n >= EMG_MAX ? 'none' : ''; });
+  try{ document.dispatchEvent(new CustomEvent('emg-change', { detail:{ key } })); }catch(e){}
 }
 function emgGet(key){ return (EMG[key] || []).map(p=>p.u).filter(Boolean); }
-function emgClear(key){ EMG[key] = []; emgPaint(key); emgStatus(key, `Optional. Up to ${EMG_MAX} pictures, shown inside the email.`, false); }
+function emgClear(key){ EMG[key] = []; emgPaint(key); emgStatus(key, emgNote(0), false); }
 // uploads the chosen files to storage and returns { urls, err }
 async function emgUploadFiles(files, room, onStatus){
   const imgs = files.filter(f=>/^image\//.test(f.type || '')), urls = []; let err = '';
@@ -4478,7 +4480,7 @@ async function emgAddFiles(key, files){
   const r = await emgUploadFiles(files, EMG_MAX - list.length, t=>emgStatus(key, t, false));
   r.urls.forEach(u=>list.push({ u }));
   emgPaint(key);
-  emgStatus(key, r.err || `${list.length} picture${list.length===1?'':'s'} will be shown inside the email.`, !!r.err);
+  emgStatus(key, r.err || emgNote(list.length), !!r.err);
 }
 document.addEventListener('change', e=>{
   const inp = e.target && e.target.closest ? e.target.closest('input[data-emg-file]') : null; if(!inp) return;
@@ -4488,8 +4490,69 @@ document.addEventListener('change', e=>{
 document.addEventListener('click', e=>{
   const b = e.target && e.target.closest ? e.target.closest('[data-emg-rm]') : null; if(!b) return;
   const key = b.dataset.emgRm, list = EMG[key] || []; list.splice(+b.dataset.i, 1); emgPaint(key);
-  emgStatus(key, list.length ? `${list.length} picture${list.length===1?'':'s'} will be shown inside the email.` : `Optional. Up to ${EMG_MAX} pictures, shown inside the email.`, false);
+  emgStatus(key, emgNote(list.length), false);
 });
+// ---- Drag and drop for email pictures ----
+// (a) drop picture files from the computer onto the picture box; (b) drag a picture to a new place in the order (works with mouse, finger and pen).
+// The pictures appear in the email in the order shown here, with the number on each one.
+(function(){
+  const hasFiles = e=>{ const t = e.dataTransfer && e.dataTransfer.types; return !!t && Array.prototype.indexOf.call(t, 'Files') !== -1; };
+  const boxOf = e=>{ const t = e.target; return t && t.closest ? t.closest('[data-emg-box]') : null; };
+  let hot = null;
+  const cool = ()=>{ if(hot){ hot.classList.remove('emg-drop'); hot = null; } };
+  document.addEventListener('dragover', e=>{
+    if(!hasFiles(e)) return; const b = boxOf(e); if(!b){ cool(); return; }
+    e.preventDefault(); try{ e.dataTransfer.dropEffect = 'copy'; }catch(x){}
+    if(hot !== b){ cool(); hot = b; b.classList.add('emg-drop'); }
+  });
+  document.addEventListener('dragleave', e=>{ if(hot && !(e.relatedTarget && hot.contains(e.relatedTarget))) cool(); });
+  document.addEventListener('drop', e=>{
+    if(!hasFiles(e)) return; const b = boxOf(e); cool(); if(!b) return;
+    e.preventDefault(); const files = Array.from(e.dataTransfer.files || []);
+    if(files.length) emgAddFiles(b.dataset.emgBox, files);
+  });
+
+  let D = null;
+  const cleanup = ()=>{ if(!D) return; if(D.ghost) D.ghost.remove(); D.box.querySelectorAll('.emg-over, .emg-dragging').forEach(x=>x.classList.remove('emg-over', 'emg-dragging')); };
+  document.addEventListener('pointerdown', e=>{
+    if(e.pointerType === 'mouse' && e.button !== 0) return;
+    const t = e.target && e.target.closest ? e.target : null; if(!t) return;
+    const th = t.closest('.emg-th'); if(!th || t.closest('.emg-x')) return;
+    const box = th.closest('[data-emg-box]'); if(!box) return;
+    D = { th, box, key:box.dataset.emgBox, from:+th.dataset.i, to:+th.dataset.i, x:e.clientX, y:e.clientY, id:e.pointerId, on:false, ghost:null, dx:0, dy:0 };
+  });
+  document.addEventListener('pointermove', e=>{
+    if(!D || e.pointerId !== D.id) return;
+    if(!D.on){
+      if(Math.hypot(e.clientX - D.x, e.clientY - D.y) < 6) return;
+      D.on = true; const r = D.th.getBoundingClientRect(); D.dx = D.x - r.left; D.dy = D.y - r.top;
+      const g = D.th.cloneNode(true); g.classList.add('emg-ghost'); g.removeAttribute('data-i'); g.removeAttribute('title'); g.querySelectorAll('.emg-x').forEach(x=>x.remove());
+      document.body.appendChild(g); D.ghost = g; D.th.classList.add('emg-dragging');
+    }
+    e.preventDefault();
+    D.ghost.style.left = (e.clientX - D.dx) + 'px'; D.ghost.style.top = (e.clientY - D.dy) + 'px';
+    const last = (EMG[D.key] || []).length - 1;
+    const el = document.elementFromPoint(e.clientX, e.clientY), over = el && el.closest ? el.closest('.emg-th') : null;
+    let to = null;
+    if(over && D.box.contains(over)) to = +over.dataset.i;
+    else { const row = D.box.querySelector('.emg-row'), rr = row && row.getBoundingClientRect(); if(rr && e.clientX >= rr.left && e.clientX <= rr.right && e.clientY >= rr.top && e.clientY <= rr.bottom) to = last; }
+    D.to = to == null ? D.from : to;
+    D.box.querySelectorAll('.emg-over').forEach(x=>x.classList.remove('emg-over'));
+    if(to != null && to !== D.from){ const tgt = D.box.querySelector('.emg-th[data-i="' + to + '"]'); if(tgt) tgt.classList.add('emg-over'); }
+  }, { passive:false });
+  const finish = (e, cancelled)=>{
+    if(!D || e.pointerId !== D.id) return;
+    const d = D; cleanup(); D = null;
+    if(!d.on || cancelled || d.to === d.from) return;
+    const list = EMG[d.key] || []; if(d.from >= list.length || d.to >= list.length) return;
+    const moved = list.splice(d.from, 1)[0]; list.splice(d.to, 0, moved);
+    emgPaint(d.key); emgStatus(d.key, emgNote(list.length), false);
+  };
+  document.addEventListener('pointerup', e=>finish(e, false));
+  document.addEventListener('pointercancel', e=>finish(e, true));
+  // the appointment-email preview redraws whenever its pictures change or are re-ordered
+  document.addEventListener('emg-change', e=>{ if(e.detail && e.detail.key === 'duty' && typeof window.__dutyRefresh === 'function') window.__dutyRefresh(); });
+})();
 window.EmailPics = { html:emgHtml, get:emgGet, clear:emgClear, allowed:emgAllowed };
 
 // ---- Server email (Brevo): branded, logged, resendable. Falls back to EmailJS when the server is not set up ----
@@ -11335,6 +11398,7 @@ function wireDuty(tab){
       q('deNote').addEventListener('input', e=>{ DUTYUI.emailNote = e.target.value; refreshFrame(); });
       q('deExtra').addEventListener('input', e=>{ DUTYUI.emailExtra = e.target.value; refreshFrame(); });
       const refreshFrame = ()=>{ const f = q('deFrame'); if(f){ const pp = dutyPerson(DUTYUI.emailFor) || {}; f.srcdoc = dutyEmailPreviewDoc(pp.name, DUTYUI.emailSubject, dutyEmailCurrent().blocks, emgGet('duty')); } };
+      window.__dutyRefresh = refreshFrame;
       q('deSend').addEventListener('click', sendDutyEmail);
       q('dePreview').addEventListener('click', ()=>{ DUTYUI.emailPreview = !DUTYUI.emailPreview; render('duties'); });
       q('deClose').addEventListener('click', ()=>{ DUTYUI.emailFor = null; render('duties'); });
