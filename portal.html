@@ -13943,6 +13943,9 @@ function arenaMount(){
    ====================================================================== */
 (function(){
 'use strict';
+// uploadOne is declared inside this block, but the email-pictures code (emgUploadFiles) lives in the main script and calls it too.
+// Function declarations are hoisted, so exposing it here, before anything else can fail, makes it reachable everywhere.
+window.uploadOne = uploadOne;
 const KEY_LIST = 'exercise:list';
 const subKey = (exId, sid)=>`exercise:sub:${exId}:${sid}`;
 const E = (s)=>escapeHtml(String(s==null ? '' : s));
