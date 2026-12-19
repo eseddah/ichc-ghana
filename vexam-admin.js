@@ -59,13 +59,54 @@ function mount(el, sb){
   const body = h=> { R.querySelector('#vxBody').innerHTML = h; return R.querySelector('#vxBody'); };
   const ref = ()=> call('inbox').then(j=>{ st.unread = j.threads.reduce((n, t)=> n + t.unread, 0); }).catch(()=>{});
 
+  // ------------------------------------------------------------ reopen and extend (Ambassador)
+  const VX_END_DEFAULT = '2027-01-31T23:59';   // 31 January 2027, end of day
+  // Moves the closing time (a closed exam comes back as soon as the closing time is in the future) and opens it now if it has not started.
+  // 'more' also raises the attempts allowed so that every visitor who has already used all theirs gets at least one more try.
+  async function vxReopen(id, endIso, more){
+    const e = (await call('get_exam', { id })).exam;
+    e.endAt = endIso;
+    if(!e.startAt || Date.parse(e.startAt) > Date.now()) e.startAt = new Date(Date.now() - 60000).toISOString();
+    if(more){
+      const j = await call('list_attempts', { examId:id }), by = {};
+      (j.attempts || []).forEach(a=>{ const k = String(a.email || '').toLowerCase(); by[k] = (by[k] || 0) + 1; });
+      const used = Math.max(0, ...Object.values(by));
+      e.attempts = Math.min(10, Math.max(+e.attempts || 1, used + 1));
+    }
+    const pay = force=> ({ exam:Object.assign({}, e, { questions:(e.questions || []).map(q=>{ const c = Object.assign({}, q); delete c.ai; delete c.check; return c; }) }), force:!!force });
+    try{ await call('save_exam', pay(false)); }catch(x){ if(x.code === 'locked') await call('save_exam', pay(true)); else throw x; }
+  }
+  function vxReopenDialog(ex){
+    const cur = Date.parse(ex.endAt) > Date.now() ? toLocal(ex.endAt) : VX_END_DEFAULT;
+    const d = dlg(`<h3>Extend or reopen: ${esc(ex.title)}</h3><div class="sub">Closes now: ${esc(when(ex.endAt))}. Pick a new closing time. If the exam is closed or has not opened yet, this opens it right away.</div><label>New closing time (your local time)</label><input type="datetime-local" id="rxEnd" value="${esc(cur)}"><label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="rxMore" checked> Also let visitors who used all their attempts try again</label><div class="row" style="margin-top:14px"><button class="btn p" id="rxGo">Save</button><button class="btn g" id="rxNo">Cancel</button></div>`);
+    d.querySelector('#rxNo').addEventListener('click', ()=> d.remove());
+    d.querySelector('#rxGo').addEventListener('click', async ()=>{
+      const v = d.querySelector('#rxEnd').value, ms = new Date(v).getTime();
+      if(!v || !isFinite(ms) || ms <= Date.now()) return say('Choose a closing time in the future.', true);
+      d.querySelector('#rxGo').disabled = true;
+      try{ await vxReopen(ex.id, new Date(ms).toISOString(), d.querySelector('#rxMore').checked); d.remove(); await go(); say('Saved. The exam is open until ' + when(new Date(ms).toISOString()) + '.'); }
+      catch(x){ d.querySelector('#rxGo').disabled = false; say(x.message, true); }
+    });
+  }
+  async function vxReopenAll(){
+    const inp = R.querySelector('#rxAllEnd'), ms = new Date(inp && inp.value ? inp.value : VX_END_DEFAULT).getTime();
+    if(!isFinite(ms) || ms <= Date.now()) return say('Choose a closing time in the future.', true);
+    const live = st.exams.filter(e=> e.status === 'published');
+    if(!live.length) return say('There are no published visitor exams to reopen.', true);
+    if(!confirm(`Reopen all ${live.length} published visitor exam${live.length === 1 ? '' : 's'} until ${when(new Date(ms).toISOString())}?\n\nEvery visitor can take them again, even if they already did. Past attempts and released results stay on record.`)) return;
+    const bad = []; let ok = 0;
+    for(const e of live){ try{ await vxReopen(e.id, new Date(ms).toISOString(), true); ok++; }catch(x){ bad.push(e.title + ' (' + x.message + ')'); } }
+    await go(); say(`Reopened ${ok} of ${live.length} exam${live.length === 1 ? '' : 's'}.${bad.length ? ' Could not change: ' + bad.join('; ') : ''}`, !!bad.length);
+  }
+
   // ------------------------------------------------------------ exams list
   async function paintExams(){
     const j = await call('list_exams'); st.exams = j.exams; await ref(); shell();
     const chip = e=> e.status === 'published' ? '<span class="chip ok">Published</span>' : e.status === 'draft' ? '<span class="chip w">Draft</span>' : '<span class="chip n">Archived</span>';
-    const b = body(`<div class="row" style="margin-bottom:12px"><button class="btn p" id="vxNew">New exam</button></div>${j.exams.length ? j.exams.map(e=> `<div class="card"><div class="row sp"><div><h3>${esc(e.title)} ${chip(e)}</h3><div class="sub">${esc(e.subject || '')}${e.subject ? ' · ' : ''}Opens ${esc(when(e.startAt))} · Closes ${esc(when(e.endAt))}</div></div><div class="sub">${e.questionCount} questions · ${e.totalMarks} marks · ${e.attempts} attempt${e.attempts > 1 ? 's' : ''}</div></div>
+    const b = body(`<div class="row" style="margin-bottom:12px"><button class="btn p" id="vxNew">New exam</button></div>${j.exams.some(e=> e.status === 'published') ? `<div class="card"><h3>Reopen all published exams</h3><div class="sub">Opens every published visitor exam again with a new closing time, even for visitors who already took them. Past attempts and results stay on record.</div><div class="row" style="align-items:flex-end;margin-top:10px"><div><label>New closing time (your local time)</label><input type="datetime-local" id="rxAllEnd" value="${VX_END_DEFAULT}"></div><button class="btn a" id="rxAll">Reopen all exams</button></div></div>` : ''}${j.exams.length ? j.exams.map(e=> `<div class="card"><div class="row sp"><div><h3>${esc(e.title)} ${chip(e)}</h3><div class="sub">${esc(e.subject || '')}${e.subject ? ' · ' : ''}Opens ${esc(when(e.startAt))} · Closes ${esc(when(e.endAt))}</div></div><div class="sub">${e.questionCount} questions · ${e.totalMarks} marks · ${e.attempts} attempt${e.attempts > 1 ? 's' : ''}</div></div>
     <div class="row" style="margin:10px 0"><span class="chip">${e.stats.total} attempt${e.stats.total === 1 ? '' : 's'}</span>${e.stats.running ? `<span class="chip w">${e.stats.running} in progress</span>` : ''}${e.stats.pending ? `<span class="chip w">${e.stats.pending} awaiting review</span>` : ''}${e.stats.released ? `<span class="chip ok">${e.stats.released} released</span>` : ''}</div>
-    <div class="row"><button class="btn sm" data-a="edit" data-id="${e.id}">Edit</button>${e.status === 'published' ? `<button class="btn sm" data-a="unpub" data-id="${e.id}">Unpublish</button>` : e.status === 'draft' ? `<button class="btn sm a" data-a="pub" data-id="${e.id}">Publish</button>` : `<button class="btn sm" data-a="unpub" data-id="${e.id}">Restore as draft</button>`}<button class="btn sm" data-a="subs" data-id="${e.id}">Submissions</button><button class="btn sm" data-a="dup" data-id="${e.id}">Duplicate</button><button class="btn sm d" data-a="del" data-id="${e.id}">${e.stats.total ? 'Archive' : 'Delete'}</button></div></div>`).join('') : '<div class="empty">No visitor exams yet. Create the first one.</div>'}`);
+    <div class="row"><button class="btn sm" data-a="edit" data-id="${e.id}">Edit</button>${e.status === 'published' ? `<button class="btn sm" data-a="unpub" data-id="${e.id}">Unpublish</button>` : e.status === 'draft' ? `<button class="btn sm a" data-a="pub" data-id="${e.id}">Publish</button>` : `<button class="btn sm" data-a="unpub" data-id="${e.id}">Restore as draft</button>`}<button class="btn sm" data-a="subs" data-id="${e.id}">Submissions</button><button class="btn sm" data-a="dup" data-id="${e.id}">Duplicate</button><button class="btn sm a" data-a="reopen" data-id="${e.id}">Extend or reopen</button><button class="btn sm d" data-a="del" data-id="${e.id}">${e.stats.total ? 'Archive' : 'Delete'}</button></div></div>`).join('') : '<div class="empty">No visitor exams yet. Create the first one.</div>'}`);
+    const rxa = b.querySelector('#rxAll'); if(rxa) rxa.addEventListener('click', vxReopenAll);
     b.querySelector('#vxNew').addEventListener('click', ()=>{ st.ed = { title:'', subject:'', instructions:'', dataLine:'', startAt:new Date(Date.now() + 86400000).toISOString(), endAt:new Date(Date.now() + 3 * 86400000).toISOString(), attempts:1, settings:{ fullscreen:true, leaveLimit:0, mcqReview:true, verifyEmail:false, allowDisputes:true }, questions:[DEFQ('mcq')], status:'draft' }; go(); });
     b.querySelectorAll('[data-a]').forEach(x=> x.addEventListener('click', async ()=>{
       const id = x.dataset.id, a = x.dataset.a;
@@ -73,6 +114,7 @@ function mount(el, sb){
         if(a === 'edit'){ const r = await call('get_exam', { id }); st.ed = r.exam; return go(); }
         if(a === 'pub' || a === 'unpub'){ await call('set_status', { id, status:a === 'pub' ? 'published' : 'draft' }); return go(); }
         if(a === 'subs'){ st.tab = 'subs'; st.att.exam = id; return go(); }
+        if(a === 'reopen') return vxReopenDialog(st.exams.find(z=> z.id === id));
         if(a === 'dup'){ await call('duplicate_exam', { id }); return go(); }
         if(a === 'del'){ const e = st.exams.find(z=> z.id === id); if(!confirm(e.stats.total ? 'This exam already has attempts, so it will be archived (hidden from visitors) rather than deleted. Continue?' : 'Delete this exam permanently?')) return; await call('delete_exam', { id }); return go(); }
       }catch(e){ say(e.message, true); }

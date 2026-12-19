@@ -8370,7 +8370,7 @@ function examRunningScreen(exam, attempt){
 // attempt limits, an instructions screen, an open/close window, and a full-screen player.
 // Exams posted before this update (no "questions" list) keep working through the old flow above.
 // =====================================================================================
-const EXAM_BUILD = 'r10 · 17 Oct';
+const EXAM_BUILD = 'r11 · 19 Dec';
 const EXAM_MAX_Q = 40;
 const EXAM_TYPE_LABEL = { mcq:'Multiple choice', short:'Short answer', structured:'Structured', calc:'Calculation', theory:'Theory' };
 const EXAM_LABEL_TO_TYPE = { 'multiple choice':'mcq', 'short answer':'short', 'structured':'structured', 'calculation':'calc', 'theory':'theory' };
@@ -8643,6 +8643,7 @@ function examManageItem(e){
     <div class="item-head"><span class="item-title">${escapeHtml(e.title)}</span>${badge}</div>
     <div class="item-body">${escapeHtml(e.subject||'')}${e.subject?' · ':''}${e.questions.length} questions · ${e.totalMarks} marks · ${fmtDur(tot)} of timers · ${e.attempts} attempt${e.attempts===1?'':'s'} allowed${who}</div>
     <div class="item-meta" style="margin-top:4px;">Opens ${escapeHtml(fmtDateTime(e.startAt))} · closes ${escapeHtml(fmtDateTime(e.endAt))} · ${submitted}/${atts.length} submitted</div>
+    ${ME.role==='ambassador' ? examExtendBlockHtml(e, st) : ''}
     <details class="exb-sched"><summary>Change schedule or attempts</summary>
       <div class="exb-grid" style="margin-top:10px;">
         <div class="field" style="margin:0;"><label>Opens</label><input type="datetime-local" data-sched-start="${e.id}" value="${escapeHtml(toLocalInput(new Date(e.startAt)))}"></div>
@@ -8741,6 +8742,7 @@ function examsManageView(){
   <div id="exRetakeBox">${exRetakePanelHtml()}</div>
   ${coordResultsHtml()}
   ${examReleasePanelHtml()}
+  ${examResetPanelHtml()}
   <div class="card" style="margin-bottom:18px;">
     <div class="exb-step"><b class="n">1</b><h3>Exam details</h3></div>
     <div class="exb-grid">
@@ -8907,6 +8909,9 @@ function exbOnClick(ev){
   if(d.ebRefine) return exbRefine(d.ebRefine);
   if(t.id==='addExamBtn') return exbPost();
   if(d.saveSched) return examSaveSchedule(d.saveSched);
+  if(d.extendExam) return examExtendOrReopen(d.extendExam, 'extend');
+  if(d.reopenExam) return examExtendOrReopen(d.reopenExam, 'reopen');
+  if(d.examResetAll !== undefined) return examResetAll();
   if(d.saveInstr) return examSaveInstructions(d.saveInstr);
   if(d.releaseResults) return examReleaseResults(d.releaseResults);
   if(d.withdrawResults) return examWithdrawResults(d.withdrawResults);
@@ -8963,6 +8968,101 @@ async function examSaveSchedule(id){
   if(new Date(en) <= new Date(s)) return alert('The closing time must be after the opening time.');
   e.startAt = new Date(s).toISOString(); e.endAt = new Date(en).toISOString(); e.attempts = att;
   await saveKey('exams'); render('exams');
+}
+
+// ---------------------------------------------------------------- Ambassador: reset every exam, extend deadlines, reopen
+const EXAM_RESET_END_DEFAULT = '2027-01-31T23:59';   // 31 January 2027, end of day (Ghana time is GMT)
+const EXAM_RESET_ARCHIVE_KEY = 'posts:examResetArchive';
+function examResetPanelHtml(){
+  if(!ME || ME.role!=='ambassador') return '';
+  const n = (DB.exams||[]).length, a = (DB.examAttempts||[]).length;
+  return `<div class="card" style="margin-bottom:18px; border-left:5px solid #C98300;">
+    <b>Reset and reopen every exam</b>
+    <p class="note" style="margin:6px 0 10px;">Opens all ${n} posted exam${n===1?'':'s'} again for everyone, including students who have already taken them. Every student starts fresh with no attempts used and no results showing. The ${a} attempt${a===1?'':'s'} on record now are saved to a backup first, so nothing is lost for good.</p>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end;">
+      <div class="field" style="margin:0;"><label>New closing time for all exams</label><input type="datetime-local" id="examResetEnd" value="${EXAM_RESET_END_DEFAULT}"></div>
+      <button type="button" class="btn amber small" data-exam-reset-all="1"${n?'':' disabled'}>Reset and reopen all exams</button>
+    </div>
+  </div>`;
+}
+function examExtendBlockHtml(e, st){
+  const endMs = Date.parse(e.endAt);
+  const def = endMs > Date.now() ? toLocalInput(new Date(endMs)) : EXAM_RESET_END_DEFAULT;
+  const head = st==='closed' ? 'This exam is closed. Reopen it or push the deadline out.' : st==='upcoming' ? 'Open this exam now or change its deadline.' : 'Extend the deadline';
+  return `<div style="margin-top:10px; padding:10px 12px; border:1.5px dashed var(--line); border-radius:10px;">
+    <div style="font-weight:700; font-size:13.5px; margin-bottom:8px;">${head}</div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end;">
+      <div class="field" style="margin:0;"><label>New closing time</label><input type="datetime-local" data-ext-end="${e.id}" value="${escapeHtml(def)}"></div>
+      <button type="button" class="btn teal small" data-extend-exam="${e.id}">Extend deadline</button>
+      <button type="button" class="btn amber small" data-reopen-exam="${e.id}">Reopen exam</button>
+    </div>
+    <label style="display:flex; gap:8px; align-items:center; margin-top:8px; font-size:13px;"><input type="checkbox" data-ext-more="${e.id}"> Also give students who have used all their attempts one more try</label>
+  </div>`;
+}
+// mode 'extend' only moves the closing time. mode 'reopen' also opens the exam right now if it has not started yet.
+// Either one brings a closed exam back to life, because the exam is open whenever now falls between its opening and closing time.
+async function examExtendOrReopen(id, mode){
+  if(!ME || ME.role!=='ambassador') return;
+  const inp = document.querySelector(`[data-ext-end="${id}"]`); if(!inp) return;
+  if(!inp.value) return alert('Choose the new closing time first.');
+  const endMs = new Date(inp.value).getTime();
+  if(!isFinite(endMs) || endMs <= Date.now()) return alert('The new closing time must be in the future.');
+  const e0 = DB.exams.find(x=>x.id===id); if(!e0 || !examIsV2(e0)) return alert('This is an older single-block exam, which has no schedule to change.');
+  const more = !!(document.querySelector(`[data-ext-more="${id}"]`) || {}).checked;
+  try{ const fa = await sharedRead('examAttempts'); if(Array.isArray(fa)) DB.examAttempts = fa; }catch(err){}
+  const ok = await examPatch(id, x=>{
+    x.endAt = new Date(endMs).toISOString();
+    if(mode==='reopen' && (!x.startAt || Date.parse(x.startAt) > Date.now())) x.startAt = new Date(Date.now() - 60000).toISOString();
+    if(more){
+      let need = x.attempts || 1;
+      const by = {}; DB.examAttempts.filter(a=>a.examId===id).forEach(a=>{ by[a.studentId] = (by[a.studentId]||0) + 1; });
+      Object.keys(by).forEach(sid=>{ const base = by[sid] - examRetakesOf(id, sid).filter(r=>r.status==='approved').length; need = Math.max(need, base + 1); });
+      x.attempts = Math.min(50, need);
+    }
+    x.reopenedAt = new Date().toISOString(); x.reopenedBy = ME.name;
+  });
+  if(!ok) return alert('Could not save the change. Check your connection and try again.');
+  examToast(mode==='reopen' ? 'Exam reopened.' : 'Deadline extended.');
+  render('exams');
+}
+async function examResetAll(){
+  if(!ME || ME.role!=='ambassador') return;
+  const endInp = document.getElementById('examResetEnd');
+  const endMs = new Date(endInp && endInp.value ? endInp.value : EXAM_RESET_END_DEFAULT).getTime();
+  if(!isFinite(endMs) || endMs <= Date.now()) return alert('Choose a closing time in the future.');
+  const [fe, fa, fr] = await Promise.all([sharedRead('exams'), sharedRead('examAttempts'), sharedRead('examRetakes')]);
+  if(!Array.isArray(fe) || !Array.isArray(fa)) return alert('Could not read the latest exam data. Check your connection and try again.');
+  if(!fe.length) return alert('There are no exams to reset.');
+  const endTxt = fmtDateTime(new Date(endMs).toISOString());
+  if(!confirm(`Reset and reopen all ${fe.length} exam${fe.length===1?'':'s'}?\n\n- Every student can take every exam again, even if they already did.\n- All exams close on ${endTxt}.\n- ${fa.length} attempt${fa.length===1?'':'s'} and any released results are cleared from the portal (a backup copy is kept first).\n- Anyone writing an exam right now will lose that attempt.`)) return;
+  const notify = confirm('Send students a notification that the exams are open again?\n\nOK = send it, Cancel = reset quietly.');
+  const btn = document.querySelector('[data-exam-reset-all]'); if(btn){ btn.disabled = true; btn.textContent = 'Resetting...'; }
+  const fail = (m)=>{ if(btn){ btn.disabled = false; btn.textContent = 'Reset and reopen all exams'; } alert(m); };
+  // 1. keep a backup of everything we are about to clear, and stop if it cannot be saved
+  const prevFlag = dbLoadError; dbLoadError = false;
+  const arch = await sGet(EXAM_RESET_ARCHIVE_KEY, true);
+  const readFailed = dbLoadError; dbLoadError = prevFlag;
+  if(readFailed) return fail('Could not open the backup store, so nothing was changed. Try again.');
+  const entry = { id:uid(), at:new Date().toISOString(), by:ME.name, exams:fe.map(e=>({ id:e.id, title:e.title, startAt:e.startAt||null, endAt:e.endAt||null, attempts:e.attempts||null, resultsReleasedAt:e.resultsReleasedAt||null })), attempts:fa, retakes:Array.isArray(fr) ? fr : [] };
+  const saved = await sSet(EXAM_RESET_ARCHIVE_KEY, (Array.isArray(arch) ? arch : []).concat([entry]), true);
+  if(!saved) return fail('Could not save the backup, so nothing was changed. Try again.');
+  // 2. reopen every exam with the new closing time and withdraw released results
+  const now = Date.now(), startIso = new Date(now - 60000).toISOString(), endIso = new Date(endMs).toISOString();
+  fe.forEach(e=>{
+    if(examIsV2(e)){ e.startAt = startIso; e.endAt = endIso; }
+    delete e.resultsReleasedAt; delete e.resultsReleasedBy;
+    e.resetAt = new Date(now).toISOString(); e.resetBy = ME.name;
+  });
+  DB.exams = fe; if(!(await saveKey('exams'))) return fail('Could not save the exams. Try again.');
+  // 3. clear attempts and retake requests so every student starts fresh
+  DB.examAttempts = []; const okA = await saveKey('examAttempts');
+  DB.examRetakes = []; await saveKey('examRetakes');
+  for(const e of fe){ try{ await removeNotificationsByRef('results:'+e.id); }catch(err){} }
+  if(notify){
+    try{ await notifyBroadcast({ title:'The exams are open again', body:`All exams have been reset and reopened, so you can take them again, even if you already did. They close on ${endTxt}. Open the Exams tab in your portal.`, author:ME.name, role:'ambassador', refId:'examreset:'+now, audience:'students' }); }catch(err){ console.error(err); }
+  }
+  examToast(okA === false ? 'Exams reopened, but old attempts could not be cleared. Try Reset again.' : `All exams reopened until ${endTxt}.`);
+  render('exams');
 }
 function exbPublicQuestions(list){
   return list.map(q=>{ const o = { id:q.id, type:q.type, text:q.text.trim(), marks:q.marks, timeSec:q.timeSec }; if(q.type==='mcq') o.options = (q.options||['','','','']).map(x=>String(x).trim()); return o; });
