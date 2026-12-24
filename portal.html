@@ -15319,5 +15319,183 @@ document.addEventListener('click',async ev=>{
 })();
 </script>
 
+<style>
+#wrPop,#wrMini,#wrStage{font-family:inherit;z-index:100000}
+#wrPop{position:fixed;inset:0;background:rgba(6,12,20,.72);display:grid;place-items:center;padding:20px}
+#wrPop div{position:relative;background:#FFD23F;color:#171321;border-radius:28px;padding:36px 26px;max-width:340px;text-align:center}
+#wrPop h2{font-size:38px;line-height:1;margin:0 0 10px;color:inherit;font-weight:900}
+.wrBtn{border:0;border-radius:99px;padding:14px 24px;font-weight:800;background:#171321;color:#fff;cursor:pointer;margin-top:14px}
+#wrPop i{position:absolute;font-style:normal;font-size:26px;animation:wrTw 1.6s ease-in-out infinite}
+@keyframes wrTw{50%{transform:scale(.3) rotate(90deg);opacity:.3}}
+#wrMini{position:fixed;left:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));width:52px;height:52px;border-radius:50%;border:3px solid #171321;background:#FFD23F;color:#171321;font-size:24px;cursor:pointer}
+#wrStage{position:fixed;inset:0;background:#000;display:grid;place-items:center}
+#wrCard{position:relative;width:min(100vw,430px);height:min(100dvh,800px);overflow:hidden;background:var(--b);color:var(--f);user-select:none;transition:background .5s}
+#wrBody{position:absolute;inset:70px 24px 24px;overflow-y:auto;display:flex;flex-direction:column;justify-content:safe center;animation:wrIn .6s cubic-bezier(.2,.8,.2,1)}
+@keyframes wrIn{from{transform:translateX(60px);opacity:0}}
+#wrShape{position:absolute;width:340px;height:340px;right:-150px;bottom:-130px;background:var(--a);transition:border-radius .7s,transform .7s,background .5s}
+#wrBody h1{font-size:44px;line-height:1.02;font-weight:900;margin:0 0 14px;color:inherit;letter-spacing:-.02em}
+#wrBody .n{font-size:128px;line-height:.95;font-weight:900;letter-spacing:-.05em}
+#wrBody p{font-size:18px;line-height:1.45;margin:8px 0}
+.wrRow{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:2px solid currentColor}
+.wrRow img,.wrRow .av{width:48px;height:48px;border-radius:50%;object-fit:cover;flex:none;display:grid;place-items:center;background:var(--f);color:var(--b);font-weight:900}
+.wrRow b{display:block}.wrRow span{font-size:13px}
+#wrTop{position:absolute;top:12px;left:12px;right:12px;z-index:3}
+#wrBars{display:flex;gap:4px}#wrBars s{flex:1;height:4px;background:rgba(128,128,128,.45);overflow:hidden}#wrBars u{display:block;height:100%;width:0;background:var(--f)}
+#wrTop button{background:none;border:0;color:var(--f);font-size:20px;padding:10px;cursor:pointer;float:right}
+@media(prefers-reduced-motion:reduce){#wrBody,#wrPop i{animation:none}}
+</style>
+<script>
+(function(){
+const END=Date.UTC(2027,0,4), DUR=8000;
+const esc=s=>escapeHtml(String(s==null?'':s));
+const low=e=>String(e||'').toLowerCase();
+let who=null;
+
+async function record(){
+  const e=low(ME.email), k='wrapstat:'+e;
+  const v=await sGet(k,true)||{visits:0,days:[],first:Date.now()};
+  if(!sessionStorage.getItem('wr_v_'+e)){v.visits++;sessionStorage.setItem('wr_v_'+e,'1');}
+  const d=new Date().toISOString().slice(0,10); if(!v.days.includes(d))v.days.push(d);
+  if(ME.avatarUrl)v.avatar=ME.avatarUrl;
+  await sSet(k,v,true); return v;
+}
+async function statsFor(list){
+  const out={}; if(!sbReady||!list.length)return out;
+  const {data}=await sb.from('ichc_kv').select('key,value').in('key',list.map(x=>'wrapstat:'+low(x.email)));
+  (data||[]).forEach(r=>out[r.key.slice(9)]=r.value); return out;
+}
+function student(s,solved){
+  const att=DB.attendance.filter(a=>a.studentId===s.id);
+  const present=att.filter(a=>a.present).length;
+  const exams=DB.examAttempts.filter(a=>a.studentId===s.id&&a.submittedAt).length;
+  const q=DB.quizzes.map(z=>(z.attempts||{})[s.id]).filter(Boolean);
+  const right=q.filter(a=>a.correct).length;
+  const score=present*3+exams*4+q.length+(solved||0)/5;
+  return {present,held:att.length,exams,quiz:q.length,right,score};
+}
+const verdict=n=>n>=40?['Brilliant work','That is real competition form. Keep this pace.']
+ :n>=12?['Good going','A solid base. A little more each week will show.']
+ :['Too bad… for now','Activity is very low. Start with ten questions today and join the next session.'];
+
+async function build(){
+  const mine=await record(), role=ME.role, first=esc(ME.name.split(' ')[0]);
+  const since=new Date(mine.first).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+  const S=[], add=(h)=>S.push(h), big=(t,n,p)=>add(`<h1>${t}</h1><div class="n">${n}</div><p>${p}</p>`);
+  add(`<h1 style="font-size:64px">${first}, this is your wrap</h1><p>Tap to move on. Hold to pause. Turn your sound up.</p>`);
+  big('You came through the door',mine.visits,`portal visit${mine.visits==1?'':'s'} on ${mine.days.length} day(s), counted since ${since}.`);
+  if(role==='student'){
+    const me=DB.students.find(s=>s.id===ME.id)||{id:ME.id};
+    let solved=null; try{const ov=await rmApi('overview');solved=(ov.sections||[]).reduce((t,s)=>t+(s.solved||0),0);}catch(e){}
+    const x=student(me,solved);
+    big('Sessions you showed up for',x.present,x.held?`out of ${x.held} marked. ${x.present/x.held>=.75?'Your seat was rarely empty.':'Your seat missed you.'}`:'No attendance has been marked yet.');
+    if(solved!==null)big('Questions solved',solved,solved?'Every one is practice in the bank.':'Your first one is waiting in Practice.');
+    big('Exams and quizzes',x.exams+x.quiz,`${x.exams} exam(s) submitted, ${x.quiz} quiz(zes) answered, ${x.right} of them right.`);
+    const el=x.score>=40?['Fluorine','the most reactive: you jump at every chance']:x.score>=12?['Carbon','steady, and you build strong bonds']:['Neon','quiet so far. Time to react'];
+    add(`<p>If your year were an element, you would be</p><h1 style="font-size:70px">${el[0]}</h1><p>${el[1]}.</p>`);
+    const v=verdict(x.score); add(`<h1>${v[0]}</h1><p>${v[1]}</p>`);
+    add(`<h1>The International Chemistry Competition is waiting</h1><p>Your 2027 plan:</p><p>1. Practise a few questions every week.<br>2. Attend your sessions.<br>3. Sit every mock exam and review your mistakes.</p>`);
+  } else if(role==='coordinator'){
+    const mineS=DB.students.filter(s=>s.coordinatorId===ME.id), st=await statsFor(mineS.filter(s=>s.email));
+    const rows=mineS.map(s=>({s,x:student(s),w:st[low(s.email)]||{}}));
+    big('Your class',mineS.length,'student(s) registered with you.');
+    for(let i=0;i<rows.length;i+=5)add(`<h1>Meet your students</h1>`+rows.slice(i,i+5).map(({s,x,w})=>`<div class="wrRow">${/^https:/.test(w.avatar||'')?`<img src="${esc(w.avatar)}" alt="" referrerpolicy="no-referrer">`:`<div class="av">${esc((s.name||'?')[0])}</div>`}<div><b>${esc(s.name)}</b><span>${esc([s.school,s.level,s.region].filter(Boolean).join(', ')||'Profile not filled in')}<br>${x.present} sessions, ${x.exams} exams, ${w.visits||0} visits. ${verdict(x.score)[0]}</span></div></div>`).join(''));
+    const by=a=>(a||[]).filter(p=>p.coordinatorId===ME.id).length;
+    big('What you gave them',by(DB.materials)+by(DB.practice)+by(DB.callsheets),`${by(DB.callsheets)} sessions scheduled, ${by(DB.materials)} materials, ${by(DB.practice)} practice questions.`);
+    if(rows.length){const top=rows.slice().sort((a,b)=>b.x.score-a.x.score)[0];
+      if(top.x.score>0)add(`<p>Your most active student</p><h1 style="font-size:58px">${esc(top.s.name)}</h1><p>Send them a well done.</p>`);
+      const v=verdict(rows.reduce((t,r)=>t+r.x.score,0)/rows.length);
+      add(`<h1>Class verdict: ${v[0]}</h1><p>${v[0].startsWith('Too')?'Your students are very quiet. A call, a message or a short quiz could wake them up.':'Your effort shows in their activity. Thank you, coordinator.'}</p>`);}
+  } else {
+    const st=await statsFor(DB.students.filter(s=>s.email));
+    const visits=Object.values(st).reduce((t,v)=>t+(v.visits||0),0);
+    big('Your programme',DB.students.length,`students with ${DB.coordinators.length} coordinator(s).`);
+    big('Applications received',DB.applications.length,`${DB.applicationDecisions.length} decision(s) on record.`);
+    const list=[['Announcements',DB.announcements],['Sessions',DB.callsheets],['Materials',DB.materials],['Practice questions',DB.practice],['Library items',DB.library],['Exams',DB.exams],['Quizzes',DB.quizzes],['Polls',DB.polls],['Alerts',DB.alerts],['Certificates',DB.certificates],['SMS logged',DB.smsLog]];
+    add(`<h1>Everything that happened</h1>`+list.map(([n,a])=>`<div class="wrRow" style="justify-content:space-between"><b>${n}</b><b>${(a||[]).length}</b></div>`).join(''));
+    big('Student visits',visits,'counted since the wrap was switched on.');
+    const top=DB.coordinators.map(c=>[c.name,DB.students.filter(s=>s.coordinatorId===c.id).length]).sort((a,b)=>b[1]-a[1]).slice(0,5);
+    add(`<h1>Coordinators carrying the most</h1>`+top.map(([n,c],i)=>`<div class="wrRow"><div class="av">${i+1}</div><div><b>${esc(n)}</b><span>${c} student(s)</span></div></div>`).join(''));
+    const avg=DB.students.reduce((t,s)=>t+student(s).score,0)/(DB.students.length||1), v=verdict(avg);
+    add(`<h1>Programme verdict: ${v[0]}</h1><p>${avg>=12?'You built something students are using. Well done, ambassador.':'Student activity is low. A challenge or leaderboard week before the International Chemistry Competition could help.'}</p>`);
+  }
+  add(`<h1 style="font-size:60px">Merry Christmas, ${first}</h1><p>See you in 2027, on the road to the International Chemistry Competition.</p><button class="wrBtn" data-again>Watch again</button>`);
+  return S;
+}
+/* Tunes: semitones from C5, null = rest. Jingle Bells and We Wish You a Merry Christmas are public domain; the rest are original. */
+const JINGLE=[4,4,4,null,4,4,4,null,4,7,0,2,4,null];
+const WISH=[-5,0,0,2,0,-1,-3,-3,-3,2,2,4,2,0,-1,-5,-5,4,4,5,4,2,0,-3,-5,-5,-3,2,-1,0,null,null];
+const LOOPS=[[0,4,7,12,7,4],[-3,0,4,9,4,0],[5,9,12,9,7,11,14,11],[2,5,9,5,7,null],[0,7,4,12,null,9]];
+const PAL=[['#5B2EFF','#FFFFFF','#FF7AC6'],['#C6F432','#14210A','#5B2EFF'],['#FF5A36','#1B0A05','#FFD23F'],['#0B3D2E','#F4FFF8','#2FE6A0'],['#FF9ED2','#2A0718','#FF3D2E'],['#1746D1','#FFFFFF','#FFD23F']];
+function play(slides){
+  const AC=window.AudioContext||window.webkitAudioContext, ac=AC?new AC():null;
+  let i=0,t=0,held=false,muted=false,bus,seq,n=0,next=0,down=0;
+  const el=document.createElement('div');el.id='wrStage';el.setAttribute('role','dialog');
+  el.innerHTML='<div id="wrCard"><div id="wrShape"></div><div id="wrTop"><div id="wrBars">'+slides.map(()=>'<s><u></u></s>').join('')+'</div><button data-x aria-label="Close">✕</button><button data-m aria-label="Sound">🔊</button></div><div id="wrBody"></div></div>';
+  document.body.appendChild(el);
+  const card=el.firstChild, body=el.querySelector('#wrBody');
+  function tune(){
+    if(!ac)return;
+    if(bus){const old=bus;old.gain.setTargetAtTime(0,ac.currentTime,.12);setTimeout(()=>old.disconnect(),900);}
+    bus=ac.createGain();bus.gain.value=0;bus.gain.setTargetAtTime(muted?0:.14,ac.currentTime,.2);bus.connect(ac.destination);
+    seq=i===slides.length-1?WISH:i===0?JINGLE:LOOPS[(i-1)%LOOPS.length];n=0;next=ac.currentTime+.05;
+  }
+  function notes(){
+    while(ac&&next<ac.currentTime+.2){const p=seq[n++%seq.length];
+      if(p!==null){const o=ac.createOscillator(),g=ac.createGain();o.type='triangle';o.frequency.value=523.25*Math.pow(2,p/12);g.gain.setValueAtTime(1,next);g.gain.exponentialRampToValueAtTime(.001,next+.42);o.connect(g);g.connect(bus);o.start(next);o.stop(next+.45);}
+      next+=.27;}
+  }
+  function show(k){
+    i=Math.max(0,Math.min(slides.length-1,k));t=0;
+    const c=PAL[i%PAL.length];['--b','--f','--a'].forEach((v,j)=>card.style.setProperty(v,c[j]));
+    const sh=el.querySelector('#wrShape');sh.style.borderRadius=['50%','0','50% 0','42% 58%'][i%4];sh.style.transform=`rotate(${i*35}deg)`;sh.style.opacity=/wrRow/.test(slides[i])?.15:1;
+    body.style.animation='none';body.offsetWidth;body.style.animation='';body.innerHTML='<div style="position:relative">'+slides[i]+'</div>';body.style.zIndex=2;
+    el.querySelectorAll('#wrBars u').forEach((u,j)=>u.style.width=j<i?'100%':'0');tune();
+  }
+  const tick=setInterval(()=>{ if(!el.isConnected)return close(); notes(); if(held||document.hidden)return; t+=100;
+    el.querySelectorAll('#wrBars u')[i].style.width=Math.min(100,t/DUR*100)+'%';
+    if(t>=DUR&&i<slides.length-1)show(i+1); },100);
+  function close(){clearInterval(tick);if(ac&&ac.state!=='closed')ac.close();el.remove();document.removeEventListener('keydown',key);}
+  function key(e){if(e.key==='Escape')close();if(e.key==='ArrowRight')show(i+1);if(e.key==='ArrowLeft')show(i-1);}
+  document.addEventListener('keydown',key);
+  card.addEventListener('pointerdown',()=>{held=true;down=Date.now();ac&&ac.state==='suspended'&&ac.resume();});
+  card.addEventListener('pointercancel',()=>held=false);
+  card.addEventListener('pointerup',e=>{held=false;
+    if(e.target.closest('[data-x]'))return close();
+    if(e.target.closest('[data-m]')){muted=!muted;e.target.textContent=muted?'🔇':'🔊';bus&&bus.gain.setTargetAtTime(muted?0:.14,ac.currentTime,.05);return;}
+    if(e.target.closest('[data-again]'))return show(0);
+    if(Date.now()-down<300){const r=card.getBoundingClientRect();show(e.clientX-r.left<r.width/3?i-1:i+1);}});
+  card.querySelectorAll('[data-x],[data-m]').forEach(b=>b.addEventListener('click',e=>{if(e.detail===0){b.dataset.x!==undefined?close():(muted=!muted,bus&&(bus.gain.value=muted?0:.14));}}));
+  show(0);
+}
+const clear=()=>['wrPop','wrMini','wrStage'].forEach(id=>{const o=document.getElementById(id);o&&o.remove();});
+function mini(){
+  if(document.getElementById('wrMini'))return;
+  const b=document.createElement('button');b.id='wrMini';b.textContent='✨';b.title='Rewatch your wrap';b.setAttribute('aria-label',b.title);b.onclick=open;document.body.appendChild(b);
+}
+let ready=null;
+async function open(){
+  try{const s=ready||await build();ready=null;play(s);localStorage.setItem('wr_seen_'+low(ME.email)+ME.role,'1');mini();}
+  catch(e){console.warn('wrap failed',e);alert('Your wrap could not load. Please try again.');}
+}
+function popup(){
+  const p=document.createElement('div');p.id='wrPop';
+  const stars=[[8,6],[84,10],[4,74],[88,80],[46,-5]].map(([x,y],i)=>`<i style="left:${x}%;top:${y}%;animation-delay:${i*.3}s">✨</i>`).join('');
+  p.innerHTML=`<div>${stars}<h2>Explore your wrap</h2><p>Your time in the programme, with music.</p><button class="wrBtn">Play my wrap</button><br><button class="wrBtn" style="background:none;color:#171321">Later</button></div>`;
+  const [go,later]=p.querySelectorAll('button');
+  go.onclick=async()=>{go.textContent='Loading…';go.disabled=true;await open();p.remove();};
+  later.onclick=()=>{p.remove();mini();};
+  document.body.appendChild(p);
+}
+setInterval(()=>{
+  const inApp=typeof ME!=='undefined'&&ME&&ME.email&&!document.getElementById('app').classList.contains('hidden');
+  const id=inApp?low(ME.email)+ME.role:null;
+  if(Date.now()>=END){clear();return;}
+  if(id===who)return;
+  clear();who=id;ready=null;if(!id)return;
+  record().catch(()=>{});
+  setTimeout(()=>{if(who!==id)return;localStorage.getItem('wr_seen_'+id)?mini():popup();},2500);
+},1500);
+})();
+</script>
 </body>
 </html>
